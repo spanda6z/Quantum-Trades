@@ -57,7 +57,7 @@ model User {
   telegramId       String              @unique
   username         String?
   language         String              @default("en")
-  referralCode     String?             @unique
+  referralCode     String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   settings         UserSetting?
@@ -70,6 +70,7 @@ model User {
   orders           TradingOrder[]
   referralEntries  ReferralLedger[]    @relation("ReferralOwner")
   referredBy       ReferralLedger?     @relation("ReferredUser")
+  @@index([referralCode])
 }
 
 model UserSetting {
