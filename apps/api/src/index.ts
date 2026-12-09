@@ -22,7 +22,7 @@ app.get("/ready", async (_request, reply) => {
 });
 
 app.setErrorHandler((error, _request, reply) => {
-  app.log.error({ err: error.message }, "Unhandled API error");
+  app.log.error({ err: error instanceof Error ? error.message : "Unknown error" }, "Unhandled API error");
   void reply.code(500).send({ error: "internal_server_error" });
 });
 
