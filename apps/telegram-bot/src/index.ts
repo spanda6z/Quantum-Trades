@@ -5,6 +5,7 @@ import { prisma } from "../../../packages/database/src/index.js";
 import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
+import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
 import { dashboardText, escapeHtml, mainMenu, moduleLabels } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
@@ -189,6 +190,133 @@ if (bot) {
 
 
 
+
+  bot.command("dca", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const parts = ctx.message?.text?.trim().split(/\\s+/).slice(1) ?? [];
+    const action = parts[0]?.toLowerCase();
+
+    if (!action || action === "help") {
+      await ctx.reply(
+        "<b>DCA ENGINE — STRATEGY SETUP</b>\\n" +
+        "<code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>\\n" +
+        "<code>/dca list</code>\\n<code>/dca pause STRATEGY_ID</code>\\n" +
+        "<code>/dca resume STRATEGY_ID</code>\\n<code>/dca cancel STRATEGY_ID</code>\\n\\n" +
+        "<i>Strategies are saved as drafts. Scheduling and trade execution are not enabled; no funds are moved.</i>",
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+
+    if (action === "create") {
+      if (parts.length < 5 || parts.length > 6) {
+        await ctx.reply("Usage: <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>", { parse_mode: "HTML" });
+        return;
+      }
+      try {
+        const tokenMint = parts[1] ?? "";
+        const budgetLamports = parseSolAmount(parts[2] ?? "");
+        const intervalMinutes = Number(parts[3]);
+        const perBuyLamports = parseSolAmount(parts[4] ?? "");
+        const maxPurchases = parts[5] === undefined ? undefined : Number(parts[5]);
+        const validated = validateDcaInput({
+          tokenMint,
+          budgetLamports,
+          intervalSeconds: intervalMinutes * 60,
+          perBuyLamports,
+          ...(maxPurchases === undefined ? {} : { maxPurchases })
+        });
+        const strategy = await prisma.dcaStrategy.create({
+          data: {
+            userId: user.id,
+            name: `DCA ${tokenMint.slice(0, 5)}…`,
+            status: "DRAFT",
+            tokenMint: validated.tokenMint,
+            budgetLamports: validated.budgetLamports,
+            intervalSeconds: validated.intervalSeconds,
+            perBuyLamports: validated.perBuyLamports,
+            maxPurchases: validated.maxPurchases,
+            maxDailyLamports: null,
+            nextRunAt: null,
+            config: {
+              fundingAsset: "SOL",
+              executionEnabled: false,
+              schedulerEnabled: false,
+              createdVia: "telegram"
+            }
+          }
+        });
+        await ctx.reply(
+          "<b>DCA DRAFT CREATED</b>\\n" +
+          `ID: <code>${strategy.id}</code>\\n` +
+          `Token: <code>${validated.tokenMint}</code>\\n` +
+          `Total budget: <code>${formatUnits(validated.budgetLamports.toString(), 9)} SOL</code>\\n` +
+          `Per buy: <code>${formatUnits(validated.perBuyLamports.toString(), 9)} SOL</code>\\n` +
+          `Interval: <code>${intervalMinutes} minutes</code>\\n` +
+          `Maximum buys: <code>${validated.maxPurchases}</code>\\n` +
+          "Status: <code>DRAFT — NOT RUNNING</code>\\n\\n" +
+          "<i>This is a saved plan only. No schedule is active, no wallet is authorized, and no transaction will be submitted.</i>",
+          { parse_mode: "HTML", reply_markup: mainMenu }
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not create DCA draft.";
+        await ctx.reply(escapeHtml(message), { parse_mode: "HTML" });
+      }
+      return;
+    }
+
+    if (action === "list") {
+      const strategies = await prisma.dcaStrategy.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 10
+      });
+      if (strategies.length === 0) {
+        await ctx.reply("No DCA strategies saved yet. Use <code>/dca help</code> to create one.", { parse_mode: "HTML" });
+        return;
+      }
+      const lines = strategies.map((strategy) =>
+        `<b>${escapeHtml(strategy.name)}</b> · <code>${strategy.status}</code>\\n` +
+        `ID: <code>${strategy.id}</code>\\n` +
+        `Budget: <code>${formatUnits(strategy.budgetLamports.toString(), 9)} SOL</code> · ` +
+        `Buy: <code>${formatUnits(strategy.perBuyLamports.toString(), 9)} SOL</code>\\n` +
+        `Every: <code>${Math.round(strategy.intervalSeconds / 60)} min</code> · Max buys: <code>${strategy.maxPurchases ?? "n/a"}</code>`
+      );
+      await ctx.reply("<b>SAVED DCA STRATEGIES</b>\\n\\n" + lines.join("\\n\\n") +
+        "\\n\\n<i>DRAFT means configured only. No strategy is currently executing.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+
+    if (["pause", "resume", "cancel"].includes(action)) {
+      const id = parts[1];
+      if (!id) {
+        await ctx.reply(`Usage: <code>/dca ${action} STRATEGY_ID</code>`, { parse_mode: "HTML" });
+        return;
+      }
+      const existing = await prisma.dcaStrategy.findFirst({ where: { id, userId: user.id } });
+      if (!existing) {
+        await ctx.reply("DCA strategy not found in your account.");
+        return;
+      }
+      if (existing.status === "CANCELLED" || existing.status === "COMPLETED") {
+        await ctx.reply(`This strategy is already ${existing.status.toLowerCase()} and cannot be changed.`);
+        return;
+      }
+      const nextStatus = action === "pause" ? "PAUSED" : action === "cancel" ? "CANCELLED" : "DRAFT";
+      await prisma.dcaStrategy.update({ where: { id: existing.id }, data: { status: nextStatus, nextRunAt: null } });
+      const detail = action === "resume"
+        ? "Returned to DRAFT. Resuming does not start a scheduler or place trades."
+        : action === "pause"
+          ? "Paused. No scheduler or trade execution is active."
+          : "Cancelled. The saved plan remains in history.";
+      await ctx.reply(`DCA strategy <code>${existing.id}</code> status: <code>${nextStatus}</code>.\\n${detail}`, { parse_mode: "HTML" });
+      return;
+    }
+
+    await ctx.reply("Unknown DCA action. Use <code>/dca help</code>.", { parse_mode: "HTML" });
+  });
+
   bot.command("positions", async (ctx) => {
     if (!ctx.from) return;
     try {
@@ -308,6 +436,10 @@ if (bot) {
     await ctx.answerCallbackQuery();
     if (key === "wallets") {
       await ctx.reply("<b>WALLET MANAGER</b>\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "dca") {
+      await ctx.reply("<b>DCA ENGINE</b>\\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\\n\\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
