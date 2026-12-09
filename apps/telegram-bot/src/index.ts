@@ -4,7 +4,7 @@ import { config } from "../../../packages/config/src/index.js";
 import { prisma } from "../../../packages/database/src/index.js";
 import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
-import { dashboardText, mainMenu, moduleLabels } from "./menu.js";
+import { dashboardText, escapeHtml, mainMenu, moduleLabels } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
@@ -25,6 +25,21 @@ function formatUnits(value: string, decimals: number): string {
   const whole = raw / scale;
   const fraction = (raw % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
   return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+async function ensureTelegramUser(from: { id: number; username?: string; language_code?: string }) {
+  return prisma.user.upsert({
+    where: { telegramId: String(from.id) },
+    create: {
+      telegramId: String(from.id),
+      username: from.username ?? null,
+      language: from.language_code ?? "en"
+    },
+    update: {
+      username: from.username ?? null,
+      language: from.language_code ?? "en"
+    }
+  });
 }
 
 const health = Fastify({ logger: false });
@@ -58,6 +73,69 @@ if (bot) {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
+  });
+
+  bot.command("wallets", async (ctx) => {
+    if (!ctx.from) return;
+    try {
+      const user = await ensureTelegramUser(ctx.from);
+      const wallets = await prisma.wallet.findMany({
+        where: { userId: user.id },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }]
+      });
+      if (wallets.length === 0) {
+        await ctx.reply("No wallets linked yet. Add a watch-only wallet with <code>/wallet add ADDRESS [LABEL]</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const lines = await Promise.all(wallets.map(async (wallet) => {
+        const balance = await solana.getBalance(wallet.publicKey);
+        return `<b>${escapeHtml(wallet.label)}</b> — <code>${formatUnits(balance.toString(), 9)} SOL</code>\\n<code>${wallet.publicKey}</code>`;
+      }));
+      await ctx.reply("<b>LINKED WALLETS</b>\\n\\n" + lines.join("\\n\\n") + "\\n\\n<i>Watch-only. No signing keys are stored or used.</i>", { parse_mode: "HTML" });
+    } catch {
+      await ctx.reply("Unable to load linked wallets right now. Please try again.");
+    }
+  });
+
+  bot.command("wallet", async (ctx) => {
+    if (!ctx.from) return;
+    const parts = ctx.message?.text?.trim().split(/\\s+/).slice(1) ?? [];
+    if (parts[0] !== "add" || !parts[1]) {
+      await ctx.reply("Usage: <code>/wallet add ADDRESS [LABEL]</code>\\nThis adds a watch-only public address. It does not import a private key.", { parse_mode: "HTML" });
+      return;
+    }
+    const address = parts[1];
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+      await ctx.reply("That does not look like a valid Solana address.");
+      return;
+    }
+    const label = (parts.slice(2).join(" ") || "Watch wallet").slice(0, 32);
+    try {
+      const user = await ensureTelegramUser(ctx.from);
+      const existing = await prisma.wallet.findFirst({ where: { userId: user.id, publicKey: address } });
+      if (existing) {
+        await ctx.reply("That address is already linked to your account.");
+        return;
+      }
+      const balance = await solana.getBalance(address);
+      const existingCount = await prisma.wallet.count({ where: { userId: user.id } });
+      await prisma.wallet.create({
+        data: {
+          userId: user.id,
+          label,
+          publicKey: address,
+          kind: "EXTERNAL",
+          isDefault: existingCount === 0,
+          network: config.SOLANA_NETWORK
+        }
+      });
+      await ctx.reply(
+        `<b>WATCH-ONLY WALLET LINKED</b>\\nName: <b>${escapeHtml(label)}</b>\\nAddress: <code>${address}</code>\\nBalance: <code>${formatUnits(balance.toString(), 9)} SOL</code>\\n\\n<i>No private key was requested or stored. This wallet cannot trade through the bot.</i>`,
+        { parse_mode: "HTML" }
+      );
+    } catch {
+      await ctx.reply("Could not link this address. It may already be linked, or the Solana RPC is temporarily unavailable.");
+    }
   });
 
   bot.command("quote", async (ctx) => {
@@ -122,6 +200,14 @@ if (bot) {
       return;
     }
     await ctx.answerCallbackQuery();
+    if (key === "wallets") {
+      await ctx.reply("<b>WALLET MANAGER</b>\\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\\nView linked balances: <code>/wallets</code>\\n\\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "trade") {
+      await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\\n\\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
     await ctx.reply(
       `<b>QUANTUM TRADES</b>\n━━━━━━━━━━━━━━━━━━\n<b>${label.toUpperCase()}</b>\n\nThis module is being initialized. Live trading and automated signing are disabled.`,
       { parse_mode: "HTML", reply_markup: mainMenu }
