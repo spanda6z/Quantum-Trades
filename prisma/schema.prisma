@@ -86,7 +86,7 @@ model Wallet {
   id             String        @id @default(cuid())
   userId         String
   label          String
-  publicKey      String        @unique
+  publicKey      String
   kind           WalletKind
   isDefault      Boolean       @default(false)
   network        String        @default("mainnet-beta")
@@ -95,6 +95,7 @@ model Wallet {
   authorizations WalletAuthorization[]
   swaps          SwapTransaction[]
   @@index([userId])
+  @@unique([userId, publicKey, network])
 }
 
 model WalletAuthorization {
