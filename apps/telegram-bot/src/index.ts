@@ -1012,7 +1012,7 @@ if (bot) {
       await ctx.reply(
         "<b>QUANTUM REFERRALS</b>\n" +
         "Your invite link:\n<code>" + link + "</code>\n\n" +
-        "Referred accounts: <code>" + referredCount + "</code>\\n" +
+        "Referred accounts: <code>" + referredCount + "</code>\n" +
         "Eligible trading fees: <code>" + (totals._sum.eligibleFeeLamports ?? 0n).toString() + " lamports</code>\n" +
         "Commission ledger: <code>" + (totals._sum.commissionLamports ?? 0n).toString() + " lamports</code>\n\n" +
         "<i>Referral attribution is recorded, but commissions are not yet credited. Fee measurement, commission rate, settlement, and payout controls must be implemented before rewards become payable. No rate is currently promised.</i>",
@@ -1116,9 +1116,9 @@ if (bot) {
       });
       await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
       const keyMessage = await ctx.reply(
-        "<b>NEW SOLANA WALLET CREATED</b>\\n" +
-        "Public address:\\n<code>" + publicKey + "</code>\\n\\n" +
-        "<b>RECOVERY KEY — SHOWN ONCE</b>\\n<code>" + privateKey + "</code>\\n\\n" +
+        "<b>NEW SOLANA WALLET CREATED</b>\n" +
+        "Public address:\n<code>" + publicKey + "</code>\n\n" +
+        "<b>RECOVERY KEY — SHOWN ONCE</b>\n<code>" + privateKey + "</code>\n\n" +
         "<b>Important:</b> Save this recovery key offline in a secure password manager or hardware-backed vault. Anyone with it can control the wallet. Quantum Trades does not store this key. This Telegram message is not a secure backup and may be visible in Telegram notifications or on linked devices. Do not share it.",
         { parse_mode: "HTML", protect_content: true, reply_markup: backupDoneKeyboard }
       );
@@ -1136,7 +1136,7 @@ if (bot) {
 
   bot.callbackQuery("onboard:backup_done", async (ctx) => {
     await ctx.answerCallbackQuery({ text: "Wallet setup complete." });
-    await ctx.editMessageReplyMarkup({ reply_markup: undefined });
+    await ctx.editMessageText("<b>Recovery key acknowledgement received.</b> Your key message will be deleted automatically.", { parse_mode: "HTML" });
     await ctx.reply(dashboardText(ctx.from?.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
@@ -1149,7 +1149,7 @@ if (bot) {
     await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(
-      "<b>LINK AN EXISTING WALLET</b>\\nSend <code>/wallet add ADDRESS [LABEL]</code> to connect a public address in watch-only mode. No private key is required.",
+      "<b>LINK AN EXISTING WALLET</b>\nSend <code>/wallet add ADDRESS [LABEL]</code> to connect a public address in watch-only mode. No private key is required.",
       { parse_mode: "HTML", reply_markup: mainMenu }
     );
   });
