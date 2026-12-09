@@ -311,7 +311,7 @@ if (bot) {
       return;
     }
     if (key === "positions") {
-      await ctx.reply("<b>POSITIONS</b>\\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\\n\\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply("<b>POSITIONS</b>\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\n\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "scanner") {
