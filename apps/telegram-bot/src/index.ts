@@ -189,10 +189,10 @@ if (bot) {
 
 
   bot.command("scan", async (ctx) => {
-    const query = ctx.message?.text?.trim().split(/\\s+/).slice(1).join(" ") ?? "";
+    const query = ctx.message?.text?.trim().split(/\s+/).slice(1).join(" ") ?? "";
     if (!query || query.length > 64) {
       await ctx.reply(
-        "<b>TOKEN SCANNER</b>\\nUsage: <code>/scan TOKEN_MINT</code>\\nProvide a Solana token mint address. Symbol/name search is supported, but may return multiple matches.",
+        "<b>TOKEN SCANNER</b>\nUsage: <code>/scan TOKEN_MINT</code>\nProvide a Solana token mint address. Symbol/name search is supported, but may return multiple matches.",
         { parse_mode: "HTML" }
       );
       return;
@@ -213,7 +213,7 @@ if (bot) {
         const choices = matches.slice(0, 5).map((item) =>
           `• <b>${escapeHtml(item.symbol ?? item.name ?? "Unknown")}</b> — <code>${item.id}</code>`
         );
-        await ctx.reply("<b>MULTIPLE TOKENS FOUND</b>\\nUse the exact mint address:\\n\\n" + choices.join("\\n"), { parse_mode: "HTML" });
+        await ctx.reply("<b>MULTIPLE TOKENS FOUND</b>\nUse the exact mint address:\n\n" + choices.join("\n"), { parse_mode: "HTML" });
         return;
       }
       const money = (value: number | undefined) => value === undefined ? "n/a" :
@@ -234,16 +234,16 @@ if (bot) {
         ? `24h buy/sell volume: <code>${money(stats.buyVolume)} / ${money(stats.sellVolume)}</code>`
         : "24h buy/sell volume: n/a";
       await ctx.reply(
-        `<b>TOKEN SCAN — MARKET DATA</b>\\n` +
+        `<b>TOKEN SCAN — MARKET DATA</b>\n` +
         `<b>${escapeHtml(token.name ?? "Unknown token")} (${escapeHtml(token.symbol ?? "N/A")})</b>` +
-        `\\nPrice: <code>${money(token.usdPrice)}</code>` +
-        `\\nMarket cap: <code>${money(token.mcap)}</code>` +
-        `\\nLiquidity: <code>${money(token.liquidity)}</code>` +
-        `\\nHolders: <code>${token.holderCount?.toLocaleString("en-US") ?? "n/a"}</code>` +
-        `\\n24h price change: <code>${percent(change)}</code>` +
-        `\\n${flow}\\n\\n<b>RISK INDICATORS</b>\\n${riskLines.join("\\n")}` +
-        `\\n\\nMint: <code>${token.id}</code>` +
-        "\\n\\n<i>Provider data can be incomplete or delayed. These indicators are not an audit, do not establish token safety, and cannot guarantee protection from scams or losses. Read-only scan; no trade is placed.</i>",
+        `\nPrice: <code>${money(token.usdPrice)}</code>` +
+        `\nMarket cap: <code>${money(token.mcap)}</code>` +
+        `\nLiquidity: <code>${money(token.liquidity)}</code>` +
+        `\nHolders: <code>${token.holderCount?.toLocaleString("en-US") ?? "n/a"}</code>` +
+        `\n24h price change: <code>${percent(change)}</code>` +
+        `\n${flow}\n\n<b>RISK INDICATORS</b>\n${riskLines.join("\n")}` +
+        `\n\nMint: <code>${token.id}</code>` +
+        "\n\n<i>Provider data can be incomplete or delayed. These indicators are not an audit, do not establish token safety, and cannot guarantee protection from scams or losses. Read-only scan; no trade is placed.</i>",
         { parse_mode: "HTML", reply_markup: mainMenu }
       );
     } catch (error) {
