@@ -222,7 +222,7 @@ if (bot) {
         }
         lines.push("");
       }
-      await ctx.reply(lines.join("\n").slice(0, 3900), { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply(lines.join("\n"), { parse_mode: "HTML", reply_markup: mainMenu });
     } catch {
       await ctx.reply("Unable to load on-chain positions right now. Please try again.");
     }
