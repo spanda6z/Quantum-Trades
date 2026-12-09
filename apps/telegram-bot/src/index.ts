@@ -217,8 +217,8 @@ if (bot) {
         return;
       }
       const money = (value: number | undefined) => value === undefined ? "n/a" :
-        value >= 1 ? `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}` :
-        `${value.toPrecision(4)}`;
+        value >= 1 ? `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}` :
+        `$${value.toPrecision(4)}`;
       const percent = (value: number | undefined) => value === undefined ? "n/a" : `${value.toFixed(2)}%`;
       const audit = token.audit;
       const riskLines = [
@@ -274,6 +274,7 @@ if (bot) {
       await ctx.reply("<b>TOKEN SCANNER</b>\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\n\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
+    if (key === "trade") {
       await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
