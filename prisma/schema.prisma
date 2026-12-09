@@ -78,6 +78,7 @@ model UserSetting {
   priorityFeeLamports BigInt  @default(0)
   mevProtection      Boolean  @default(true)
   autoProtect        Boolean  @default(false)
+  emergencyStop      Boolean  @default(false)
   notifications      Json?
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
