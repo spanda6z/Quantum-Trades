@@ -13,7 +13,7 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
-    "start:bot": "node dist/apps/telegram-bot/src/index.js",
+    "start:bot": "pnpm db:push && node dist/apps/telegram-bot/src/index.js",
     "start:api": "node dist/apps/api/src/index.js",
     "start": "pnpm start:bot"
   },
