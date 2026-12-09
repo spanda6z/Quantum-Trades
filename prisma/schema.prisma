@@ -57,6 +57,7 @@ model User {
   telegramId       String              @unique
   username         String?
   language         String              @default("en")
+  onboardingCompleted Boolean           @default(false)
   referralCode     String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
