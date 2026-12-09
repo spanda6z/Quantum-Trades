@@ -112,7 +112,7 @@ if (bot) {
     const label = (parts.slice(2).join(" ") || "Watch wallet").slice(0, 32);
     try {
       const user = await ensureTelegramUser(ctx.from);
-      const existing = await prisma.wallet.findFirst({ where: { userId: user.id, publicKey: address } });
+      const existing = await prisma.wallet.findFirst({ where: { userId: user.id, publicKey: address, network: config.SOLANA_NETWORK } });
       if (existing) {
         await ctx.reply("That address is already linked to your account.");
         return;
