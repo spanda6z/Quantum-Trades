@@ -317,6 +317,224 @@ if (bot) {
     await ctx.reply("Unknown DCA action. Use <code>/dca help</code>.", { parse_mode: "HTML" });
   });
 
+  bot.command("track", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
+    const action = parts[0]?.toLowerCase();
+
+    if (!action || action === "help") {
+      await ctx.reply(
+        "<b>SIGNAL WALLETS</b>\n" +
+        "<code>/track add WALLET_ADDRESS</code>\n" +
+        "<code>/track list</code>\n" +
+        "<code>/track remove WALLET_ADDRESS</code>\n\n" +
+        "<i>Tracking is read-only. Adding a wallet does not copy trades or authorize spending.</i>",
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+
+    if (action === "add") {
+      const address = parts[1] ?? "";
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+        await ctx.reply("Provide a valid Solana public wallet address: <code>/track add WALLET_ADDRESS</code>", { parse_mode: "HTML" });
+        return;
+      }
+      try {
+        await solana.getBalance(address);
+        const existing = await prisma.trackedWallet.findUnique({
+          where: { userId_address: { userId: user.id, address } }
+        });
+        if (existing) {
+          await ctx.reply("That wallet is already in your Signal Wallets list.");
+          return;
+        }
+        await prisma.trackedWallet.create({
+          data: { userId: user.id, address, category: "SMART_MONEY", alerts: { buys: true, sells: true }, isActive: true }
+        });
+        await ctx.reply(
+          "<b>SIGNAL WALLET ADDED</b>\n" +
+          "Address: <code>" + address + "</code>\n" +
+          "Category: <code>SMART_MONEY</code>\n" +
+          "Monitoring: <code>ACTIVE · READ ONLY</code>\n\n" +
+          "<i>No trades will be copied automatically.</i>",
+          { parse_mode: "HTML", reply_markup: mainMenu }
+        );
+      } catch {
+        await ctx.reply("Could not add this wallet. Check the address and try again.");
+      }
+      return;
+    }
+
+    if (action === "list") {
+      const wallets = await prisma.trackedWallet.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 20
+      });
+      if (wallets.length === 0) {
+        await ctx.reply("No Signal Wallets tracked. Use <code>/track add WALLET_ADDRESS</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const lines = wallets.map((wallet) =>
+        "<code>" + wallet.address + "</code>\nCategory: <code>" + escapeHtml(wallet.category) +
+        "</code> · Status: <code>" + (wallet.isActive ? "ACTIVE" : "INACTIVE") + "</code>"
+      );
+      await ctx.reply("<b>TRACKED SIGNAL WALLETS</b>\n\n" + lines.join("\n\n"), { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+
+    if (action === "remove") {
+      const address = parts[1] ?? "";
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+        await ctx.reply("Usage: <code>/track remove WALLET_ADDRESS</code>", { parse_mode: "HTML" });
+        return;
+      }
+      const removed = await prisma.trackedWallet.deleteMany({ where: { userId: user.id, address } });
+      await ctx.reply(removed.count ? "Signal wallet removed from your tracking list." : "That address was not in your tracking list.");
+      return;
+    }
+
+    await ctx.reply("Unknown action. Use <code>/track help</code>.", { parse_mode: "HTML" });
+  });
+
+  bot.command("copy", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
+    const action = parts[0]?.toLowerCase();
+
+    if (!action || action === "help") {
+      await ctx.reply(
+        "<b>COPY TRADING — CONFIGURATION</b>\n" +
+        "<code>/copy create SOURCE_WALLET MAX_TRADE_SOL DAILY_BUDGET_SOL [FIXED_BUY_SOL]</code>\n" +
+        "<code>/copy list</code>\n<code>/copy pause STRATEGY_ID</code>\n" +
+        "<code>/copy resume STRATEGY_ID</code>\n<code>/copy cancel STRATEGY_ID</code>\n\n" +
+        "<i>Create a Signal Wallet first with /track add. Strategies are saved as drafts only; no trades are copied and no funds are moved.</i>",
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+
+    if (action === "create") {
+      if (parts.length < 4 || parts.length > 5) {
+        await ctx.reply("Usage: <code>/copy create SOURCE_WALLET MAX_TRADE_SOL DAILY_BUDGET_SOL [FIXED_BUY_SOL]</code>", { parse_mode: "HTML" });
+        return;
+      }
+      try {
+        const sourceWallet = parts[1] ?? "";
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(sourceWallet)) {
+          throw new Error("Source wallet must be a valid Solana address.");
+        }
+        const maxTradeLamports = parseSolAmount(parts[2] ?? "");
+        const dailyBudgetLamports = parseSolAmount(parts[3] ?? "");
+        const fixedBuyLamports = parts[4] === undefined ? null : parseSolAmount(parts[4]);
+        if (maxTradeLamports > dailyBudgetLamports) {
+          throw new Error("Maximum trade size cannot exceed the daily budget.");
+        }
+        if (fixedBuyLamports !== null && fixedBuyLamports > maxTradeLamports) {
+          throw new Error("Fixed buy size cannot exceed the maximum trade size.");
+        }
+        const tracked = await prisma.trackedWallet.findUnique({
+          where: { userId_address: { userId: user.id, address: sourceWallet } }
+        });
+        if (!tracked || !tracked.isActive) {
+          throw new Error("Track this source wallet first with /track add WALLET_ADDRESS.");
+        }
+        const strategy = await prisma.copyStrategy.create({
+          data: {
+            userId: user.id,
+            sourceWallet,
+            status: "DRAFT",
+            fixedBuyLamports,
+            maxTradeLamports,
+            dailyBudgetLamports,
+            maxSlippageBps: 100,
+            config: {
+              executionEnabled: false,
+              schedulerEnabled: false,
+              copyBuys: true,
+              copySells: false,
+              minLiquidityUsd: 10000,
+              maxPriceImpactBps: 300,
+              requireManualApproval: true,
+              createdVia: "telegram"
+            }
+          }
+        });
+        const sizing = fixedBuyLamports === null
+          ? "Proportional / capped"
+          : formatUnits(fixedBuyLamports.toString(), 9) + " SOL fixed";
+        await ctx.reply(
+          "<b>COPY STRATEGY DRAFT CREATED</b>\n" +
+          "ID: <code>" + strategy.id + "</code>\n" +
+          "Source: <code>" + sourceWallet + "</code>\n" +
+          "Max trade: <code>" + formatUnits(maxTradeLamports.toString(), 9) + " SOL</code>\n" +
+          "Daily budget: <code>" + formatUnits(dailyBudgetLamports.toString(), 9) + " SOL</code>\n" +
+          "Buy sizing: <code>" + sizing + "</code>\n" +
+          "Status: <code>DRAFT — NOT RUNNING</code>\n\n" +
+          "<i>Copying is disabled. No signer, scheduler, or transaction execution is connected.</i>",
+          { parse_mode: "HTML", reply_markup: mainMenu }
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not create copy strategy.";
+        await ctx.reply(escapeHtml(message), { parse_mode: "HTML" });
+      }
+      return;
+    }
+
+    if (action === "list") {
+      const strategies = await prisma.copyStrategy.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 10
+      });
+      if (strategies.length === 0) {
+        await ctx.reply("No copy strategies saved. Use <code>/copy help</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const lines = strategies.map((strategy) =>
+        "<b>Copy " + strategy.sourceWallet.slice(0, 6) + "…</b> · <code>" + strategy.status + "</code>\n" +
+        "ID: <code>" + strategy.id + "</code>\n" +
+        "Max trade: <code>" + formatUnits(strategy.maxTradeLamports.toString(), 9) + " SOL</code> · " +
+        "Daily: <code>" + formatUnits(strategy.dailyBudgetLamports.toString(), 9) + " SOL</code>"
+      );
+      await ctx.reply("<b>COPY STRATEGIES</b>\n\n" + lines.join("\n\n") +
+        "\n\n<i>Drafts are configuration records only. No source-wallet trades are being copied.</i>",
+        { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+
+    if (["pause", "resume", "cancel"].includes(action)) {
+      const id = parts[1];
+      if (!id) {
+        await ctx.reply("Usage: <code>/copy " + action + " STRATEGY_ID</code>", { parse_mode: "HTML" });
+        return;
+      }
+      const existing = await prisma.copyStrategy.findFirst({ where: { id, userId: user.id } });
+      if (!existing) {
+        await ctx.reply("Copy strategy not found in your account.");
+        return;
+      }
+      if (existing.status === "CANCELLED" || existing.status === "COMPLETED") {
+        await ctx.reply("This strategy is already " + existing.status.toLowerCase() + " and cannot be changed.");
+        return;
+      }
+      const nextStatus = action === "pause" ? "PAUSED" : action === "cancel" ? "CANCELLED" : "DRAFT";
+      await prisma.copyStrategy.update({ where: { id: existing.id }, data: { status: nextStatus } });
+      const detail = action === "resume"
+        ? "Returned to DRAFT. Copy execution remains disabled."
+        : action === "pause"
+          ? "Paused. No copy monitor or execution is active."
+          : "Cancelled. The strategy remains in history.";
+      await ctx.reply("Copy strategy <code>" + existing.id + "</code> status: <code>" + nextStatus + "</code>.\n" + detail, { parse_mode: "HTML" });
+      return;
+    }
+
+    await ctx.reply("Unknown action. Use <code>/copy help</code>.", { parse_mode: "HTML" });
+  });
+
   bot.command("positions", async (ctx) => {
     if (!ctx.from) return;
     try {
@@ -439,7 +657,15 @@ if (bot) {
       return;
     }
     if (key === "dca") {
-      await ctx.reply("<b>DCA ENGINE</b>\\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\\n\\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply("<b>DCA ENGINE</b>\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\n\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "copy") {
+      await ctx.reply("<b>COPY TRADING</b>\nTrack a source wallet with <code>/track add WALLET_ADDRESS</code>.\nCreate and manage a draft with <code>/copy help</code>.\n\nCopy execution is disabled; no trades are mirrored.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "signals") {
+      await ctx.reply("<b>SIGNAL WALLETS</b>\nAdd, list, and remove tracked wallets with <code>/track help</code>.\n\nMonitoring is read-only. No automatic copying is enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
