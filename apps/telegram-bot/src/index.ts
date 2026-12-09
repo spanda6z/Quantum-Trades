@@ -194,15 +194,15 @@ if (bot) {
   bot.command("dca", async (ctx) => {
     if (!ctx.from) return;
     const user = await ensureTelegramUser(ctx.from);
-    const parts = ctx.message?.text?.trim().split(/\\s+/).slice(1) ?? [];
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
     const action = parts[0]?.toLowerCase();
 
     if (!action || action === "help") {
       await ctx.reply(
-        "<b>DCA ENGINE — STRATEGY SETUP</b>\\n" +
-        "<code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>\\n" +
-        "<code>/dca list</code>\\n<code>/dca pause STRATEGY_ID</code>\\n" +
-        "<code>/dca resume STRATEGY_ID</code>\\n<code>/dca cancel STRATEGY_ID</code>\\n\\n" +
+        "<b>DCA ENGINE — STRATEGY SETUP</b>\n" +
+        "<code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>\n" +
+        "<code>/dca list</code>\n<code>/dca pause STRATEGY_ID</code>\n" +
+        "<code>/dca resume STRATEGY_ID</code>\n<code>/dca cancel STRATEGY_ID</code>\n\n" +
         "<i>Strategies are saved as drafts. Scheduling and trade execution are not enabled; no funds are moved.</i>",
         { parse_mode: "HTML" }
       );
@@ -248,14 +248,14 @@ if (bot) {
           }
         });
         await ctx.reply(
-          "<b>DCA DRAFT CREATED</b>\\n" +
-          `ID: <code>${strategy.id}</code>\\n` +
-          `Token: <code>${validated.tokenMint}</code>\\n` +
-          `Total budget: <code>${formatUnits(validated.budgetLamports.toString(), 9)} SOL</code>\\n` +
-          `Per buy: <code>${formatUnits(validated.perBuyLamports.toString(), 9)} SOL</code>\\n` +
-          `Interval: <code>${intervalMinutes} minutes</code>\\n` +
-          `Maximum buys: <code>${validated.maxPurchases}</code>\\n` +
-          "Status: <code>DRAFT — NOT RUNNING</code>\\n\\n" +
+          "<b>DCA DRAFT CREATED</b>\n" +
+          `ID: <code>${strategy.id}</code>\n` +
+          `Token: <code>${validated.tokenMint}</code>\n` +
+          `Total budget: <code>${formatUnits(validated.budgetLamports.toString(), 9)} SOL</code>\n` +
+          `Per buy: <code>${formatUnits(validated.perBuyLamports.toString(), 9)} SOL</code>\n` +
+          `Interval: <code>${intervalMinutes} minutes</code>\n` +
+          `Maximum buys: <code>${validated.maxPurchases}</code>\n` +
+          "Status: <code>DRAFT — NOT RUNNING</code>\n\n" +
           "<i>This is a saved plan only. No schedule is active, no wallet is authorized, and no transaction will be submitted.</i>",
           { parse_mode: "HTML", reply_markup: mainMenu }
         );
@@ -277,14 +277,14 @@ if (bot) {
         return;
       }
       const lines = strategies.map((strategy) =>
-        `<b>${escapeHtml(strategy.name)}</b> · <code>${strategy.status}</code>\\n` +
-        `ID: <code>${strategy.id}</code>\\n` +
+        `<b>${escapeHtml(strategy.name)}</b> · <code>${strategy.status}</code>\n` +
+        `ID: <code>${strategy.id}</code>\n` +
         `Budget: <code>${formatUnits(strategy.budgetLamports.toString(), 9)} SOL</code> · ` +
-        `Buy: <code>${formatUnits(strategy.perBuyLamports.toString(), 9)} SOL</code>\\n` +
+        `Buy: <code>${formatUnits(strategy.perBuyLamports.toString(), 9)} SOL</code>\n` +
         `Every: <code>${Math.round(strategy.intervalSeconds / 60)} min</code> · Max buys: <code>${strategy.maxPurchases ?? "n/a"}</code>`
       );
-      await ctx.reply("<b>SAVED DCA STRATEGIES</b>\\n\\n" + lines.join("\\n\\n") +
-        "\\n\\n<i>DRAFT means configured only. No strategy is currently executing.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply("<b>SAVED DCA STRATEGIES</b>\n\n" + lines.join("\n\n") +
+        "\n\n<i>DRAFT means configured only. No strategy is currently executing.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
 
@@ -310,7 +310,7 @@ if (bot) {
         : action === "pause"
           ? "Paused. No scheduler or trade execution is active."
           : "Cancelled. The saved plan remains in history.";
-      await ctx.reply(`DCA strategy <code>${existing.id}</code> status: <code>${nextStatus}</code>.\\n${detail}`, { parse_mode: "HTML" });
+      await ctx.reply(`DCA strategy <code>${existing.id}</code> status: <code>${nextStatus}</code>.\n${detail}`, { parse_mode: "HTML" });
       return;
     }
 
