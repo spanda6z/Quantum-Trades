@@ -75,4 +75,51 @@ export class SolanaRpcClient {
     ]);
     return result.value[0] ?? null;
   }
+  async getTokenBalances(owner: string): Promise<Array<{ mint: string; amount: string; decimals: number }>> {
+    const programs = [
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    ];
+    const results = await Promise.all(programs.map((programId) => this.call<{
+      value: Array<{
+        account: {
+          data: {
+            parsed?: {
+              info?: {
+                mint?: string;
+                tokenAmount?: { amount?: string; decimals?: number };
+              };
+            };
+          };
+        };
+      }>;
+    }>("getTokenAccountsByOwner", [
+      owner,
+      { programId },
+      { encoding: "jsonParsed", commitment: this.config.commitment ?? "confirmed" }
+    ])));
+    const balances = new Map<string, { mint: string; amount: bigint; decimals: number }>();
+    for (const result of results) {
+      for (const entry of result.value) {
+        const info = entry.account.data.parsed?.info;
+        const mint = info?.mint;
+        const rawAmount = info?.tokenAmount?.amount;
+        const decimals = info?.tokenAmount?.decimals;
+        if (!mint || !rawAmount || !Number.isInteger(decimals) || decimals === undefined) continue;
+        let amount: bigint;
+        try {
+          amount = BigInt(rawAmount);
+        } catch {
+          continue;
+        }
+        const current = balances.get(mint);
+        if (current) current.amount += amount;
+        else balances.set(mint, { mint, amount, decimals });
+      }
+    }
+    return [...balances.values()]
+      .filter((balance) => balance.amount > 0n)
+      .map((balance) => ({ mint: balance.mint, amount: balance.amount.toString(), decimals: balance.decimals }));
+  }
+
 }
