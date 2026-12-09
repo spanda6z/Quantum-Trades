@@ -188,6 +188,46 @@ if (bot) {
   });
 
 
+
+  bot.command("positions", async (ctx) => {
+    if (!ctx.from) return;
+    try {
+      const user = await ensureTelegramUser(ctx.from);
+      const wallets = await prisma.wallet.findMany({
+        where: { userId: user.id },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }]
+      });
+      if (wallets.length === 0) {
+        await ctx.reply("No linked wallets yet. Add a watch-only address with <code>/wallet add ADDRESS [LABEL]</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const snapshots = await Promise.all(wallets.map(async (wallet) => ({
+        wallet,
+        sol: await solana.getBalance(wallet.publicKey),
+        tokens: await solana.getTokenBalances(wallet.publicKey)
+      })));
+      const lines: string[] = ["<b>ON-CHAIN POSITIONS</b>", "<i>Live balances from linked public addresses; market value and P&amp;L are not included.</i>", ""];
+      let shown = 0;
+      for (const snapshot of snapshots) {
+        lines.push(`<b>${escapeHtml(snapshot.wallet.label)}</b> · SOL <code>${formatUnits(snapshot.sol.toString(), 9)}</code>`);
+        if (snapshot.tokens.length === 0) {
+          lines.push("<i>No SPL token balances detected.</i>");
+        } else {
+          for (const token of snapshot.tokens.slice(0, 5)) {
+            if (shown >= 20) break;
+            lines.push(`<code>${formatUnits(token.amount, token.decimals)}</code> · <code>${token.mint}</code>`);
+            shown += 1;
+          }
+          if (snapshot.tokens.length > 5) lines.push(`<i>+${snapshot.tokens.length - 5} additional token balances</i>`);
+        }
+        lines.push("");
+      }
+      await ctx.reply(lines.join("\n").slice(0, 3900), { parse_mode: "HTML", reply_markup: mainMenu });
+    } catch {
+      await ctx.reply("Unable to load on-chain positions right now. Please try again.");
+    }
+  });
+
   bot.command("scan", async (ctx) => {
     const query = ctx.message?.text?.trim().split(/\s+/).slice(1).join(" ") ?? "";
     if (!query || query.length > 64) {
@@ -268,6 +308,10 @@ if (bot) {
     await ctx.answerCallbackQuery();
     if (key === "wallets") {
       await ctx.reply("<b>WALLET MANAGER</b>\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "positions") {
+      await ctx.reply("<b>POSITIONS</b>\\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\\n\\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "scanner") {
