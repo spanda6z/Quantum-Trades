@@ -10,7 +10,7 @@ const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
 
 function parseUnits(value: string, decimals: number): bigint {
-  if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Enter a positive decimal amount.");
+  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Enter a positive decimal amount.");
   const [whole = "0", fraction = ""] = value.split(".");
   if (fraction.length > decimals) throw new Error(`This token supports at most ${decimals} decimal places.`);
   const amount = BigInt(whole) * (10n ** BigInt(decimals)) +
@@ -89,9 +89,9 @@ if (bot) {
       }
       const lines = await Promise.all(wallets.map(async (wallet) => {
         const balance = await solana.getBalance(wallet.publicKey);
-        return `<b>${escapeHtml(wallet.label)}</b> — <code>${formatUnits(balance.toString(), 9)} SOL</code>\\n<code>${wallet.publicKey}</code>`;
+        return `<b>${escapeHtml(wallet.label)}</b> — <code>${formatUnits(balance.toString(), 9)} SOL</code>\n<code>${wallet.publicKey}</code>`;
       }));
-      await ctx.reply("<b>LINKED WALLETS</b>\\n\\n" + lines.join("\\n\\n") + "\\n\\n<i>Watch-only. No signing keys are stored or used.</i>", { parse_mode: "HTML" });
+      await ctx.reply("<b>LINKED WALLETS</b>\n\n" + lines.join("\n\n") + "\n\n<i>Watch-only. No signing keys are stored or used.</i>", { parse_mode: "HTML" });
     } catch {
       await ctx.reply("Unable to load linked wallets right now. Please try again.");
     }
@@ -99,9 +99,9 @@ if (bot) {
 
   bot.command("wallet", async (ctx) => {
     if (!ctx.from) return;
-    const parts = ctx.message?.text?.trim().split(/\\s+/).slice(1) ?? [];
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
     if (parts[0] !== "add" || !parts[1]) {
-      await ctx.reply("Usage: <code>/wallet add ADDRESS [LABEL]</code>\\nThis adds a watch-only public address. It does not import a private key.", { parse_mode: "HTML" });
+      await ctx.reply("Usage: <code>/wallet add ADDRESS [LABEL]</code>\nThis adds a watch-only public address. It does not import a private key.", { parse_mode: "HTML" });
       return;
     }
     const address = parts[1];
@@ -130,7 +130,7 @@ if (bot) {
         }
       });
       await ctx.reply(
-        `<b>WATCH-ONLY WALLET LINKED</b>\\nName: <b>${escapeHtml(label)}</b>\\nAddress: <code>${address}</code>\\nBalance: <code>${formatUnits(balance.toString(), 9)} SOL</code>\\n\\n<i>No private key was requested or stored. This wallet cannot trade through the bot.</i>`,
+        `<b>WATCH-ONLY WALLET LINKED</b>\nName: <b>${escapeHtml(label)}</b>\nAddress: <code>${address}</code>\nBalance: <code>${formatUnits(balance.toString(), 9)} SOL</code>\n\n<i>No private key was requested or stored. This wallet cannot trade through the bot.</i>`,
         { parse_mode: "HTML" }
       );
     } catch {
@@ -139,10 +139,10 @@ if (bot) {
   });
 
   bot.command("quote", async (ctx) => {
-    const parts = ctx.message?.text?.trim().split(/\\s+/).slice(1) ?? [];
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
     if (parts.length < 3 || parts.length > 4) {
       await ctx.reply(
-        "<b>READ-ONLY QUOTE</b>\\nUsage: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\\nExample: <code>/quote So11111111111111111111111111111111111111112 EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v 0.1 100</code>\\nAmount is in the input token's normal units. No transaction is submitted.",
+        "<b>READ-ONLY QUOTE</b>\nUsage: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nExample: <code>/quote So11111111111111111111111111111111111111112 EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v 0.1 100</code>\nAmount is in the input token's normal units. No transaction is submitted.",
         { parse_mode: "HTML" }
       );
       return;
@@ -170,12 +170,12 @@ if (bot) {
       const impact = Number(quote.priceImpactPct);
       const impactText = Number.isFinite(impact) ? `${(impact * 100).toFixed(4)}%` : "Unavailable";
       await ctx.reply(
-        "<b>JUPITER QUOTE — READ ONLY</b>\\n" +
-        `You pay: <code>${formatUnits(quote.inAmount, inputDecimals)}</code>\\n` +
-        `Estimated receive: <code>${formatUnits(quote.outAmount, outputDecimals)}</code>\\n` +
-        `Minimum receive: <code>${formatUnits(quote.otherAmountThreshold, outputDecimals)}</code>\\n` +
-        `Price impact: <code>${impactText}</code>\\n` +
-        `Slippage: <code>${(slippageBps / 100).toFixed(2)}%</code>\\n\\n` +
+        "<b>JUPITER QUOTE — READ ONLY</b>\n" +
+        `You pay: <code>${formatUnits(quote.inAmount, inputDecimals)}</code>\n` +
+        `Estimated receive: <code>${formatUnits(quote.outAmount, outputDecimals)}</code>\n` +
+        `Minimum receive: <code>${formatUnits(quote.otherAmountThreshold, outputDecimals)}</code>\n` +
+        `Price impact: <code>${impactText}</code>\n` +
+        `Slippage: <code>${(slippageBps / 100).toFixed(2)}%</code>\n\n` +
         "<i>Indicative quote only. Prices and routes can change. No wallet was accessed and no transaction was submitted.</i>",
         { parse_mode: "HTML" }
       );
@@ -201,11 +201,11 @@ if (bot) {
     }
     await ctx.answerCallbackQuery();
     if (key === "wallets") {
-      await ctx.reply("<b>WALLET MANAGER</b>\\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\\nView linked balances: <code>/wallets</code>\\n\\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply("<b>WALLET MANAGER</b>\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "trade") {
-      await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\\n\\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     await ctx.reply(
