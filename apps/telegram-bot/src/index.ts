@@ -67,15 +67,6 @@ if (bot) {
   console.warn("BOT_TOKEN is not configured; HTTP health checks are active and Telegram polling is disabled.");
 }
 
-await prisma.$connect();
-databaseReady = true;
-await health.listen({ host: config.API_HOST, port: config.API_PORT });
-console.info("Database connected; health server listening.");
-
-if (bot) {
-  await bot.start({ onStart: (info) => console.info(`Telegram bot @${info.username} started.`) });
-}
-
 let stopping = false;
 async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
@@ -88,3 +79,12 @@ async function shutdown(signal: string): Promise<void> {
 }
 process.once("SIGINT", () => void shutdown("SIGINT"));
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
+
+await prisma.$connect();
+databaseReady = true;
+await health.listen({ host: config.API_HOST, port: config.API_PORT });
+console.info("Database connected; health server listening.");
+
+if (bot) {
+  await bot.start({ onStart: (info) => console.info(`Telegram bot @${info.username} started.`) });
+}
