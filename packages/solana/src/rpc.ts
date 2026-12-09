@@ -49,6 +49,18 @@ export class SolanaRpcClient {
     return BigInt(result.value);
   }
 
+  async getTokenDecimals(mint: string): Promise<number> {
+    const result = await this.call<{ value: { decimals: number } }>("getTokenSupply", [
+      mint,
+      { commitment: this.config.commitment ?? "confirmed" }
+    ]);
+    const decimals = result.value.decimals;
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+      throw new Error("RPC returned invalid token decimals.");
+    }
+    return decimals;
+  }
+
   async getLatestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
     const result = await this.call<{
       value: { blockhash: string; lastValidBlockHeight: number };
