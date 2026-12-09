@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WalletKind {
+  GENERATED
+  IMPORTED
+  EXTERNAL
+}
+
+enum AuthorizationMode {
+  MANUAL
+  DELEGATED
+}
+
+enum AuthorizationStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum SwapStatus {
+  PREPARED
+  AWAITING_APPROVAL
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  EXPIRED
+}
+
+enum StrategyStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  TRIGGERED
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+model User {
+  id               String              @id @default(cuid())
+  telegramId       String              @unique
+  username         String?
+  language         String              @default("en")
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  settings         UserSetting?
+  wallets          Wallet[]
+  authorizations   WalletAuthorization[]
+  swaps            SwapTransaction[]
+  dcaStrategies    DcaStrategy[]
+  copyStrategies   CopyStrategy[]
+  trackedWallets   TrackedWallet[]
+  orders           TradingOrder[]
+  referralEntries  ReferralLedger[]    @relation("ReferralOwner")
+  referredBy       ReferralLedger?     @relation("ReferredUser")
+}
+
+model UserSetting {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  defaultSlippageBps Int      @default(100)
+  priorityFeeLamports BigInt  @default(0)
+  mevProtection      Boolean  @default(true)
+  autoProtect        Boolean  @default(false)
+  notifications      Json?
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Wallet {
+  id             String        @id @default(cuid())
+  userId         String
+  label          String
+  publicKey      String        @unique
+  kind           WalletKind
+  isDefault      Boolean       @default(false)
+  network        String        @default("mainnet-beta")
+  createdAt      DateTime      @default(now())
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authorizations WalletAuthorization[]
+  swaps          SwapTransaction[]
+  @@index([userId])
+}
+
+model WalletAuthorization {
+  id                    String                @id @default(cuid())
+  userId                String
+  walletId              String
+  mode                  AuthorizationMode
+  status                AuthorizationStatus   @default(PENDING)
+  validUntil            DateTime?
+  maxPerTradeLamports   BigInt?
+  dailyLimitLamports    BigInt?
+  spentTodayLamports    BigInt                 @default(0)
+  allowedMints          String[]               @default([])
+  policyVersion         Int                   @default(1)
+  revokedAt             DateTime?
+  createdAt             DateTime              @default(now())
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet                Wallet                @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  @@index([walletId, status])
+}
+
+model SwapTransaction {
+  id                String     @id @default(cuid())
+  userId            String
+  walletId          String
+  inputMint         String
+  outputMint        String
+  inputAmount       String
+  quotedOutput      String?
+  slippageBps       Int
+  signature         String?    @unique
+  status            SwapStatus @default(PREPARED)
+  quoteSnapshot     Json?
+  errorCode         String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet            Wallet     @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model DcaStrategy {
+  id                 String         @id @default(cuid())
+  userId             String
+  name               String
+  status             StrategyStatus @default(DRAFT)
+  tokenMint          String?
+  budgetLamports     BigInt
+  intervalSeconds    Int
+  perBuyLamports     BigInt
+  maxPurchases       Int?
+  maxDailyLamports   BigInt?
+  nextRunAt          DateTime?
+  config             Json
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([status, nextRunAt])
+  @@index([userId, status])
+}
+
+model CopyStrategy {
+  id                  String         @id @default(cuid())
+  userId              String
+  sourceWallet        String
+  status              StrategyStatus @default(DRAFT)
+  fixedBuyLamports    BigInt?
+  maxTradeLamports    BigInt
+  dailyBudgetLamports BigInt
+  maxSlippageBps      Int             @default(100)
+  config              Json
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, status])
+}
+
+model TrackedWallet {
+  id          String   @id @default(cuid())
+  userId      String
+  address     String
+  category    String
+  alerts      Json?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, address])
+}
+
+model TradingOrder {
+  id             String      @id @default(cuid())
+  userId         String
+  walletId       String
+  tokenMint      String
+  side           String
+  orderType      String
+  triggerPrice   String
+  amount         String
+  status         OrderStatus @default(PENDING)
+  expiresAt      DateTime?
+  lastCheckedAt  DateTime?
+  config         Json
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([status, lastCheckedAt])
+  @@index([userId, status])
+}
+
+model ReferralLedger {
+  id                String   @id @default(cuid())
+  ownerUserId       String
+  referredUserId    String   @unique
+  eligibleFeeLamports BigInt @default(0)
+  commissionLamports BigInt @default(0)
+  paidAt            DateTime?
+  createdAt         DateTime @default(now())
+  owner             User     @relation("ReferralOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  referredUser      User     @relation("ReferredUser", fields: [referredUserId], references: [id], onDelete: Restrict)
+  @@index([ownerUserId, createdAt])
+}
