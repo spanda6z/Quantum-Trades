@@ -76,10 +76,10 @@ if (bot) {
       });
       user = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     }
-    const startPayload = ctx.message?.text?.trim().split(/\\s+/)[1] ?? "";
+    const startPayload = ctx.message?.text?.trim().split(/\s+/)[1] ?? "";
     if (startPayload.startsWith("ref_")) {
       const referralCode = startPayload.slice(4).toLowerCase();
-      const owner = await prisma.user.findUnique({ where: { referralCode } });
+      const owner = await prisma.user.findFirst({ where: { referralCode } });
       if (owner && owner.id !== user.id) {
         await prisma.referralLedger.createMany({
           data: [{ ownerUserId: owner.id, referredUserId: user.id }],
@@ -1004,11 +1004,11 @@ if (bot) {
       const me = await ctx.api.getMe();
       const link = `https://t.me/${me.username}?start=ref_${user.referralCode}`;
       await ctx.reply(
-        "<b>QUANTUM REFERRALS</b>\\n" +
-        "Your invite link:\\n<code>" + link + "</code>\\n\\n" +
+        "<b>QUANTUM REFERRALS</b>\n" +
+        "Your invite link:\n<code>" + link + "</code>\n\n" +
         "Referred accounts: <code>" + referredCount + "</code>\\n" +
-        "Eligible trading fees: <code>" + (totals._sum.eligibleFeeLamports ?? 0n).toString() + " lamports</code>\\n" +
-        "Commission ledger: <code>" + (totals._sum.commissionLamports ?? 0n).toString() + " lamports</code>\\n\\n" +
+        "Eligible trading fees: <code>" + (totals._sum.eligibleFeeLamports ?? 0n).toString() + " lamports</code>\n" +
+        "Commission ledger: <code>" + (totals._sum.commissionLamports ?? 0n).toString() + " lamports</code>\n\n" +
         "<i>Referral attribution is recorded, but commissions are not yet credited. Fee measurement, commission rate, settlement, and payout controls must be implemented before rewards become payable. No rate is currently promised.</i>",
         { parse_mode: "HTML", reply_markup: mainMenu }
       );
