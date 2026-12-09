@@ -251,7 +251,7 @@ if (bot) {
       await ctx.reply(`Token scan unavailable: ${message.replace(/[<>&]/g, "")}`);
     }
   });
-\n  bot.command("menu", async (ctx) => {
+  bot.command("menu", async (ctx) => {
     await ctx.reply("<b>QUANTUM TRADES</b>\nSelect a module.", {
       parse_mode: "HTML",
       reply_markup: mainMenu
@@ -270,7 +270,10 @@ if (bot) {
       await ctx.reply("<b>WALLET MANAGER</b>\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
-    if (key === "scanner") {\n      await ctx.reply("<b>TOKEN SCANNER</b>\\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\\n\\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });\n      return;\n    }\n    if (key === "trade") {
+    if (key === "scanner") {
+      await ctx.reply("<b>TOKEN SCANNER</b>\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\n\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
       await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
