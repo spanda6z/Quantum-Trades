@@ -4,10 +4,12 @@ import { config } from "../../../packages/config/src/index.js";
 import { prisma } from "../../../packages/database/src/index.js";
 import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
+import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { dashboardText, escapeHtml, mainMenu, moduleLabels } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
+const tokenScanner = new JupiterTokenScanner({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
 
 function parseUnits(value: string, decimals: number): bigint {
   if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Enter a positive decimal amount.");
@@ -185,7 +187,71 @@ if (bot) {
     }
   });
 
-  bot.command("menu", async (ctx) => {
+
+  bot.command("scan", async (ctx) => {
+    const query = ctx.message?.text?.trim().split(/\\s+/).slice(1).join(" ") ?? "";
+    if (!query || query.length > 64) {
+      await ctx.reply(
+        "<b>TOKEN SCANNER</b>\\nUsage: <code>/scan TOKEN_MINT</code>\\nProvide a Solana token mint address. Symbol/name search is supported, but may return multiple matches.",
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+    if (query.includes(" ") && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(query)) {
+      await ctx.reply("For an unambiguous scan, use the token's mint address: <code>/scan TOKEN_MINT</code>.", { parse_mode: "HTML" });
+      return;
+    }
+    try {
+      const matches = await tokenScanner.search(query);
+      if (matches.length === 0) {
+        await ctx.reply("No matching token was returned by the market-data provider. Check the mint address and try again.");
+        return;
+      }
+      const exact = matches.find((token) => token.id === query);
+      const token = exact ?? (matches.length === 1 ? matches[0] : null);
+      if (!token) {
+        const choices = matches.slice(0, 5).map((item) =>
+          `• <b>${escapeHtml(item.symbol ?? item.name ?? "Unknown")}</b> — <code>${item.id}</code>`
+        );
+        await ctx.reply("<b>MULTIPLE TOKENS FOUND</b>\\nUse the exact mint address:\\n\\n" + choices.join("\\n"), { parse_mode: "HTML" });
+        return;
+      }
+      const money = (value: number | undefined) => value === undefined ? "n/a" :
+        value >= 1 ? `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}` :
+        `${value.toPrecision(4)}`;
+      const percent = (value: number | undefined) => value === undefined ? "n/a" : `${value.toFixed(2)}%`;
+      const audit = token.audit;
+      const riskLines = [
+        audit?.mintAuthority !== undefined ? `Mint authority: <code>${audit.mintAuthority === null ? "revoked" : "active"}</code>` : "Mint authority: n/a",
+        audit?.freezeAuthority !== undefined ? `Freeze authority: <code>${audit.freezeAuthority === null ? "revoked" : "active"}</code>` : "Freeze authority: n/a",
+        audit?.topHoldersPercentage !== undefined ? `Top holders: <code>${percent(audit.topHoldersPercentage)}</code>` : "Top holders: n/a",
+        audit?.devBalancePercentage !== undefined ? `Developer balance: <code>${percent(audit.devBalancePercentage)}</code>` : "Developer balance: n/a",
+        audit?.isSus !== undefined ? `Provider suspicion flag: <code>${audit.isSus ? "flagged" : "not flagged"}</code>` : "Provider suspicion flag: n/a"
+      ];
+      const stats = token.stats24h;
+      const change = stats?.priceChange;
+      const flow = stats?.buyVolume !== undefined || stats?.sellVolume !== undefined
+        ? `24h buy/sell volume: <code>${money(stats.buyVolume)} / ${money(stats.sellVolume)}</code>`
+        : "24h buy/sell volume: n/a";
+      await ctx.reply(
+        `<b>TOKEN SCAN — MARKET DATA</b>\\n` +
+        `<b>${escapeHtml(token.name ?? "Unknown token")} (${escapeHtml(token.symbol ?? "N/A")})</b>` +
+        `\\nPrice: <code>${money(token.usdPrice)}</code>` +
+        `\\nMarket cap: <code>${money(token.mcap)}</code>` +
+        `\\nLiquidity: <code>${money(token.liquidity)}</code>` +
+        `\\nHolders: <code>${token.holderCount?.toLocaleString("en-US") ?? "n/a"}</code>` +
+        `\\n24h price change: <code>${percent(change)}</code>` +
+        `\\n${flow}\\n\\n<b>RISK INDICATORS</b>\\n${riskLines.join("\\n")}` +
+        `\\n\\nMint: <code>${token.id}</code>` +
+        "\\n\\n<i>Provider data can be incomplete or delayed. These indicators are not an audit, do not establish token safety, and cannot guarantee protection from scams or losses. Read-only scan; no trade is placed.</i>",
+        { parse_mode: "HTML", reply_markup: mainMenu }
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Token scan unavailable.";
+      await ctx.reply(`Token scan unavailable: ${message.replace(/[<>&]/g, "")}`);
+    }
+  });
+\n  bot.command("menu", async (ctx) => {
     await ctx.reply("<b>QUANTUM TRADES</b>\nSelect a module.", {
       parse_mode: "HTML",
       reply_markup: mainMenu
@@ -204,7 +270,7 @@ if (bot) {
       await ctx.reply("<b>WALLET MANAGER</b>\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
-    if (key === "trade") {
+    if (key === "scanner") {\n      await ctx.reply("<b>TOKEN SCANNER</b>\\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\\n\\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });\n      return;\n    }\n    if (key === "trade") {
       await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
