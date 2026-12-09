@@ -10,10 +10,22 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "declaration": true,
+    "declaration": false,
     "sourceMap": true,
-    "noEmit": true,
-    "types": ["node"]
+    "noEmit": false,
+    "types": [
+      "node"
+    ],
+    "rootDir": ".",
+    "outDir": "dist"
   },
-  "include": ["apps/**/*.ts", "packages/**/*.ts", "prisma/**/*.ts"]
+  "include": [
+    "apps/**/*.ts",
+    "packages/**/*.ts",
+    "prisma/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }
