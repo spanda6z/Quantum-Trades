@@ -15,7 +15,8 @@
     "db:studio": "prisma studio",
     "start:bot": "pnpm db:push && node dist/apps/telegram-bot/src/index.js",
     "start:api": "node dist/apps/api/src/index.js",
-    "start": "pnpm start:bot"
+    "start": "pnpm start:bot",
+    "test": "pnpm build && node --test dist/tests/*.test.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
