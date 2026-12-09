@@ -22,7 +22,8 @@
   "include": [
     "apps/**/*.ts",
     "packages/**/*.ts",
-    "prisma/**/*.ts"
+    "prisma/**/*.ts",
+    "tests/**/*.ts"
   ],
   "exclude": [
     "node_modules",
