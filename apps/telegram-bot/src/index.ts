@@ -7,7 +7,7 @@ import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
-import { backupDoneKeyboard, dashboardText, escapeHtml, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletChoiceText } from "./menu.js";
+import { backupDoneKeyboard, dashboardText, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletChoiceText } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
@@ -1165,6 +1165,32 @@ if (bot) {
     });
   });
 
+  bot.callbackQuery(/^guardian:(.+)$/, async (ctx) => {
+    const action = ctx.match[1] ?? "";
+    await ctx.answerCallbackQuery();
+    if (!ctx.from) return;
+    if (action === "stop") {
+      await ctx.api.sendMessage(ctx.chat!.id, "Emergency stop: use <code>/guardian stop</code> to engage the account stop flag. It pauses saved strategies and cancels pending order definitions; it cannot reverse submitted on-chain transactions.", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      return;
+    }
+    if (action === "auto" || action === "settings") {
+      await ctx.api.sendMessage(ctx.chat!.id, "Auto-Protect preference: use <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>. This stores a preference only; no automated protection worker is running.", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      return;
+    }
+    const details: Record<string,string> = {
+      dashboard: "Refresh the Guardian dashboard by selecting Quantum Guardian from the main menu.",
+      token: "Token Security: use <code>/scan TOKEN_MINT</code> for on-demand token indicators. These are not an audit or safety guarantee.",
+      liquidity: "Liquidity Guard monitoring is not running yet. No continuous liquidity alerts are generated.",
+      whales: "Whale Activity Monitor is not running yet. Tracked wallets are saved, but activity monitoring and alerts are not active.",
+      price: "Price Protection is not running yet. Price triggers and protective execution are not active.",
+      slippage: "Slippage preference: configure with <code>/settings slippage BPS</code>. Automatic enforcement is not active.",
+      transactions: "Suspicious transaction monitoring is not running yet. No live transaction alert feed is connected.",
+      alerts: "Alert History is empty because Guardian alert collection has not been implemented.",
+      report: "Risk Report: live risk scoring and historical alert aggregation are not implemented yet."
+    };
+    await ctx.api.sendMessage(ctx.chat!.id, "<b>QUANTUM GUARDIAN</b>\n" + (details[action] ?? "This Guardian category is not available yet."), { parse_mode: "HTML", reply_markup: guardianKeyboard });
+  });
+
   bot.callbackQuery(/^menu:(.+)$/, async (ctx) => {
     const key = ctx.match[1] ?? "";
     const label = moduleLabels[key];
@@ -1198,7 +1224,32 @@ if (bot) {
       return;
     }
     if (key === "guardian") {
-      await ctx.reply("<b>QUANTUM GUARDIAN</b>\nView status with <code>/guardian status</code>.\nEmergency stop: <code>/guardian stop</code>.\nClear stop: <code>/guardian resume</code>.\nScan a token: <code>/guardian scan TOKEN_MINT</code>.\n\nRisk checks are indicators, not safety guarantees.", { parse_mode: "HTML", reply_markup: mainMenu });
+      if (!ctx.from) return;
+      const user = await ensureTelegramUser(ctx.from);
+      const settings = await prisma.userSetting.upsert({ where: { userId: user.id }, create: { userId: user.id }, update: {} });
+      const [walletCount, trackedCount, pendingOrders, activeDca, activeCopy] = await Promise.all([
+        prisma.wallet.count({ where: { userId: user.id } }),
+        prisma.trackedWallet.count({ where: { userId: user.id, isActive: true } }),
+        prisma.tradingOrder.count({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } } }),
+        prisma.dcaStrategy.count({ where: { userId: user.id, status: "ACTIVE" } }),
+        prisma.copyStrategy.count({ where: { userId: user.id, status: "ACTIVE" } })
+      ]);
+      const screen = [
+        "<b>⚡ QUANTUM TRADES</b>", "━━━━━━━━━━━━━━━━━━", "🛡 <b>QUANTUM GUARDIAN</b>",
+        "Your trading protection center.", "",
+        "SYSTEM STATUS: " + (settings.emergencyStop ? "🔴 EMERGENCY STOP ENGAGED" : "🟠 CONFIGURED · MONITORING WORKERS OFFLINE"), "",
+        "🔍 <b>SECURITY MONITORING</b>", "Token Scanner: On-demand", "Liquidity Monitor: Not running",
+        "Wallet Monitor: Not running", "Transaction Monitor: Not running", "",
+        "━━━━━━━━━━━━━━━━━━", "⚠️ <b>RISK OVERVIEW</b>", "High / Medium / Low alerts: No live alert feed",
+        "Tracked wallets: " + trackedCount, "Linked wallets: " + walletCount, "Pending order definitions: " + pendingOrders, "",
+        "🛡 <b>PROTECTION CONFIGURATION</b>", "Slippage preference: " + settings.defaultSlippageBps + " bps",
+        "MEV preference: " + (settings.mevProtection ? "ON" : "OFF"), "Auto-Protect preference: " + (settings.autoProtect ? "ON" : "OFF"),
+        "Active DCA / Copy strategies: " + activeDca + " / " + activeCopy, "", "━━━━━━━━━━━━━━━━━━",
+        "<b>RECENT ALERTS</b>", "No alert history is currently being collected.", "",
+        "<i>Risk checks are informational, not guarantees. Automated monitoring and transaction execution are not enabled.</i>", "",
+        "Select a protection category."
+      ].join("\n");
+      await ctx.reply(screen, { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     if (key === "referrals") {
