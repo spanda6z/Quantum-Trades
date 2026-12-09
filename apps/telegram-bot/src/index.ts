@@ -7,7 +7,7 @@ import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { dashboardText, mainMenu, moduleLabels } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
-const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, apiKey: config.JUPITER_API_KEY });
+const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
 
 function parseUnits(value: string, decimals: number): bigint {
   if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Enter a positive decimal amount.");
