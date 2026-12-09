@@ -1,5 +1,5 @@
 import Fastify from "fastify";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { Bot } from "grammy";
 import { config } from "../../../packages/config/src/index.js";
 import { prisma } from "../../../packages/database/src/index.js";
@@ -7,7 +7,7 @@ import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
-import { dashboardText, escapeHtml, mainMenu, moduleLabels } from "./menu.js";
+import { backupDoneKeyboard, dashboardText, escapeHtml, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletChoiceText } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
@@ -87,6 +87,13 @@ if (bot) {
       }
     }
 
+    if (!user.onboardingCompleted) {
+      await ctx.reply(introText(user.language, ctx.from.first_name ?? "Trader"), {
+        parse_mode: "HTML",
+        reply_markup: languageKeyboard
+      });
+      return;
+    }
     await ctx.reply(dashboardText(ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
@@ -1051,6 +1058,108 @@ if (bot) {
 
   bot.command("menu", async (ctx) => {
     await ctx.reply("<b>QUANTUM TRADES</b>\nSelect a module.", {
+      parse_mode: "HTML",
+      reply_markup: mainMenu
+    });
+  });
+
+  bot.callbackQuery(/^onboard:lang:(en|fr|es|pt|zh)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const language = ctx.match[1] ?? "en";
+    const user = await ensureTelegramUser(ctx.from);
+    await prisma.user.update({ where: { id: user.id }, data: { language } });
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(walletChoiceText(language), {
+      parse_mode: "HTML",
+      reply_markup: walletChoiceKeyboard
+    });
+  });
+
+  bot.callbackQuery("onboard:create_wallet", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    await ctx.answerCallbackQuery({ text: "Generating your Solana wallet…" });
+    try {
+      const pair = generateKeyPairSync("ed25519");
+      const privateDer = pair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer;
+      const publicDer = pair.publicKey.export({ format: "der", type: "spki" }) as Buffer;
+      const seed = privateDer.subarray(privateDer.length - 32);
+      const publicBytes = publicDer.subarray(publicDer.length - 32);
+      const secretKey = Buffer.concat([seed, publicBytes]);
+      const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+      const encodeBase58 = (bytes: Uint8Array): string => {
+        let value = BigInt("0x" + Buffer.from(bytes).toString("hex"));
+        let encoded = "";
+        while (value > 0n) {
+          const remainder = Number(value % 58n);
+          encoded = alphabet[remainder] + encoded;
+          value /= 58n;
+        }
+        for (const byte of bytes) {
+          if (byte !== 0) break;
+          encoded = "1" + encoded;
+        }
+        return encoded || "1";
+      };
+      const publicKey = encodeBase58(publicBytes);
+      const privateKey = encodeBase58(secretKey);
+      const existingCount = await prisma.wallet.count({ where: { userId: user.id } });
+      await prisma.wallet.create({
+        data: {
+          userId: user.id,
+          label: "Quantum Wallet",
+          publicKey,
+          kind: "GENERATED",
+          isDefault: existingCount === 0,
+          network: config.SOLANA_NETWORK
+        }
+      });
+      await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
+      const keyMessage = await ctx.reply(
+        "<b>NEW SOLANA WALLET CREATED</b>\\n" +
+        "Public address:\\n<code>" + publicKey + "</code>\\n\\n" +
+        "<b>RECOVERY KEY — SHOWN ONCE</b>\\n<code>" + privateKey + "</code>\\n\\n" +
+        "<b>Important:</b> Save this recovery key offline in a secure password manager or hardware-backed vault. Anyone with it can control the wallet. Quantum Trades does not store this key. This Telegram message is not a secure backup and may be visible in Telegram notifications or on linked devices. Do not share it.",
+        { parse_mode: "HTML", protect_content: true, reply_markup: backupDoneKeyboard }
+      );
+      const chatId = ctx.chat?.id;
+      if (chatId !== undefined) {
+        setTimeout(() => {
+          void ctx.api.deleteMessage(chatId, keyMessage.message_id).catch(() => undefined);
+        }, 5 * 60 * 1000);
+      }
+    } catch (error) {
+      console.error("Wallet generation failed:", error instanceof Error ? error.message : "unknown error");
+      await ctx.reply("Wallet creation failed. No recovery key was saved. Please try again.");
+    }
+  });
+
+  bot.callbackQuery("onboard:backup_done", async (ctx) => {
+    await ctx.answerCallbackQuery({ text: "Wallet setup complete." });
+    await ctx.editMessageReplyMarkup({ reply_markup: undefined });
+    await ctx.reply(dashboardText(ctx.from?.first_name ?? "Trader"), {
+      parse_mode: "HTML",
+      reply_markup: mainMenu
+    });
+  });
+
+  bot.callbackQuery("onboard:link_wallet", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(
+      "<b>LINK AN EXISTING WALLET</b>\\nSend <code>/wallet add ADDRESS [LABEL]</code> to connect a public address in watch-only mode. No private key is required.",
+      { parse_mode: "HTML", reply_markup: mainMenu }
+    );
+  });
+
+  bot.callbackQuery("onboard:skip", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(dashboardText(ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
