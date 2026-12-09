@@ -773,6 +773,131 @@ if (bot) {
       await ctx.reply(`Token scan unavailable: ${message.replace(/[<>&]/g, "")}`);
     }
   });
+  bot.command("settings", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
+    const setting = parts[0]?.toLowerCase();
+    const current = await prisma.userSetting.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id },
+      update: {}
+    });
+
+    if (!setting || setting === "show") {
+      await ctx.reply(
+        "<b>TRADING SETTINGS</b>\n" +
+        "Default slippage: <code>" + current.defaultSlippageBps + " bps</code>\n" +
+        "Priority fee: <code>" + current.priorityFeeLamports.toString() + " lamports</code>\n" +
+        "MEV protection preference: <code>" + (current.mevProtection ? "ON" : "OFF") + "</code>\n" +
+        "Auto-Protect preference: <code>" + (current.autoProtect ? "ON" : "OFF") + "</code>\n" +
+        "Emergency stop: <code>" + (current.emergencyStop ? "ENGAGED" : "CLEAR") + "</code>\n\n" +
+        "<code>/settings slippage 100</code>\n<code>/settings priorityfee 5000</code>\n" +
+        "<code>/settings mev on|off</code>\n<code>/settings autoprotect on|off</code>\n\n" +
+        "<i>Preferences do not activate trading or guarantee execution protection.</i>",
+        { parse_mode: "HTML", reply_markup: mainMenu }
+      );
+      return;
+    }
+
+    const value = parts[1]?.toLowerCase() ?? "";
+    try {
+      if (setting === "slippage") {
+        const bps = Number(value);
+        if (!Number.isInteger(bps) || bps < 1 || bps > 5000) throw new Error("Slippage must be 1–5000 basis points.");
+        await prisma.userSetting.update({ where: { userId: user.id }, data: { defaultSlippageBps: bps } });
+        await ctx.reply("Default slippage updated to <code>" + bps + " bps</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      if (setting === "priorityfee") {
+        const lamports = Number(value);
+        if (!Number.isSafeInteger(lamports) || lamports < 0 || lamports > 1000000000) {
+          throw new Error("Priority fee must be an integer from 0 to 1,000,000,000 lamports.");
+        }
+        await prisma.userSetting.update({ where: { userId: user.id }, data: { priorityFeeLamports: BigInt(lamports) } });
+        await ctx.reply("Priority fee preference updated to <code>" + lamports + " lamports</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      if (setting === "mev" || setting === "autoprotect") {
+        if (value !== "on" && value !== "off") throw new Error("Choose on or off.");
+        const enabled = value === "on";
+        const data = setting === "mev" ? { mevProtection: enabled } : { autoProtect: enabled };
+        await prisma.userSetting.update({ where: { userId: user.id }, data });
+        await ctx.reply(setting.toUpperCase() + " preference set to <code>" + (enabled ? "ON" : "OFF") + "</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      throw new Error("Unknown setting. Use /settings to view supported options.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not update setting.";
+      await ctx.reply(escapeHtml(message), { parse_mode: "HTML" });
+    }
+  });
+
+  bot.command("guardian", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
+    const action = parts[0]?.toLowerCase() ?? "status";
+    const settings = await prisma.userSetting.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id },
+      update: {}
+    });
+
+    if (action === "status") {
+      const [dcaCount, copyCount, pendingOrders] = await Promise.all([
+        prisma.dcaStrategy.count({ where: { userId: user.id, status: "ACTIVE" } }),
+        prisma.copyStrategy.count({ where: { userId: user.id, status: "ACTIVE" } }),
+        prisma.tradingOrder.count({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } } })
+      ]);
+      await ctx.reply(
+        "<b>QUANTUM GUARDIAN</b>\n" +
+        "Emergency stop: <code>" + (settings.emergencyStop ? "ENGAGED" : "CLEAR") + "</code>\n" +
+        "Auto-Protect preference: <code>" + (settings.autoProtect ? "ON" : "OFF") + "</code>\n" +
+        "Active DCA strategies: <code>" + dcaCount + "</code>\n" +
+        "Active copy strategies: <code>" + copyCount + "</code>\n" +
+        "Pending order definitions: <code>" + pendingOrders + "</code>\n\n" +
+        "<i>Risk indicators are informational. Guardian controls cannot reverse an on-chain transaction already submitted.</i>\n" +
+        "<code>/guardian stop</code> · <code>/guardian resume</code>",
+        { parse_mode: "HTML", reply_markup: mainMenu }
+      );
+      return;
+    }
+
+    if (action === "stop") {
+      await prisma.$transaction([
+        prisma.userSetting.update({ where: { userId: user.id }, data: { emergencyStop: true } }),
+        prisma.dcaStrategy.updateMany({ where: { userId: user.id, status: "ACTIVE" }, data: { status: "PAUSED", nextRunAt: null } }),
+        prisma.copyStrategy.updateMany({ where: { userId: user.id, status: "ACTIVE" }, data: { status: "PAUSED" } }),
+        prisma.tradingOrder.updateMany({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } }, data: { status: "CANCELLED" } })
+      ]);
+      await ctx.reply(
+        "<b>EMERGENCY STOP ENGAGED</b>\n" +
+        "New automated activity is blocked by the account stop flag. Active strategy records were paused and pending order definitions cancelled.\n\n" +
+        "<i>No live execution worker is currently enabled. This cannot reverse or cancel a transaction already submitted on-chain.</i>",
+        { parse_mode: "HTML", reply_markup: mainMenu }
+      );
+      return;
+    }
+
+    if (action === "resume") {
+      await prisma.userSetting.update({ where: { userId: user.id }, data: { emergencyStop: false } });
+      await ctx.reply(
+        "<b>EMERGENCY STOP CLEARED</b>\n" +
+        "Previously paused strategies remain paused and cancelled orders remain cancelled. Nothing has been reactivated or scheduled.",
+        { parse_mode: "HTML", reply_markup: mainMenu }
+      );
+      return;
+    }
+
+    if (action === "scan" && parts[1]) {
+      await ctx.reply("Use <code>/scan " + escapeHtml(parts[1]) + "</code> for the read-only token risk indicators.", { parse_mode: "HTML" });
+      return;
+    }
+
+    await ctx.reply("Usage: <code>/guardian status</code>, <code>/guardian stop</code>, <code>/guardian resume</code>, or <code>/guardian scan TOKEN_MINT</code>.", { parse_mode: "HTML" });
+  });
+
   bot.command("menu", async (ctx) => {
     await ctx.reply("<b>QUANTUM TRADES</b>\nSelect a module.", {
       parse_mode: "HTML",
@@ -806,6 +931,14 @@ if (bot) {
     }
     if (key === "orders") {
       await ctx.reply("<b>ACTIVE ORDERS</b>\nCreate, list, and cancel saved limit-order definitions with <code>/order help</code>.\n\nPrice monitoring and transaction execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "settings") {
+      await ctx.reply("<b>SETTINGS</b>\nView and update trading preferences with <code>/settings</code>.\n\nThese preferences do not enable execution.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "guardian") {
+      await ctx.reply("<b>QUANTUM GUARDIAN</b>\nView status with <code>/guardian status</code>.\nEmergency stop: <code>/guardian stop</code>.\nClear stop: <code>/guardian resume</code>.\nScan a token: <code>/guardian scan TOKEN_MINT</code>.\n\nRisk checks are indicators, not safety guarantees.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
