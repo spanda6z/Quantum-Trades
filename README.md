@@ -1,6 +1,6 @@
 # Quantum Trades
 
-Solana-focused Telegram trading assistant. The current deployment is a test foundation: Telegram onboarding, PostgreSQL persistence, health checks, Solana RPC configuration, and Jupiter quote client. **Live swaps, private-key custody, and automated signing are not enabled.**
+Solana-focused Telegram trading assistant. The current deployment includes Telegram onboarding, watch-only wallets, read-only Solana balances and Jupiter quotes, token scan indicators, saved DCA/copy/order drafts, account activity summaries, referral attribution, PostgreSQL persistence, and health checks. **Live swaps, private-key custody, automated scheduling, and automated signing are not enabled.**
 
 ## Stack
 
@@ -37,7 +37,7 @@ The bot service uses Railpack, runs `pnpm install --no-frozen-lockfile && pnpm b
 
 If `BOT_TOKEN` is not set yet, the service stays in setup mode: database connectivity and HTTP health checks remain available, but Telegram polling is disabled.
 
-## Security and release gates
+## Current bot commands\n\n- `/start`, `/menu`, `/help` via the Help menu\n- `/wallet add ADDRESS [LABEL]`, `/wallets`, `/wallet default WALLET_ID`, `/wallet remove WALLET_ID`\n- `/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]` and `/scan TOKEN_MINT`\n- `/positions`, `/analytics`, `/settings`, `/guardian status|stop|resume`\n- `/dca help`, `/track help`, `/copy help`, `/order help`\n- `/referrals` creates or displays an invite link and counts referred accounts. Attribution is recorded once per referred account. Referral commission rates, fee measurement, settlement, and payouts are not implemented; no rewards are promised or payable.\n\n## Development tests\n\nRun `pnpm test` to compile the TypeScript project and execute the Node.js test suite for DCA validation and signing policy boundaries.\n\n## Security and release gates
 
 - Never store plaintext wallet private keys or seed phrases in PostgreSQL, logs, or Telegram messages.
 - Keep mainnet interactions read-only until transaction construction, simulation, approval, and signer policies are reviewed.
