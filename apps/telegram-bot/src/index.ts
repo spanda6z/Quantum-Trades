@@ -40,8 +40,7 @@ async function ensureTelegramUser(from: { id: number; username?: string; languag
       language: from.language_code ?? "en"
     },
     update: {
-      username: from.username ?? null,
-      language: from.language_code ?? "en"
+      username: from.username ?? null
     }
   });
 }
