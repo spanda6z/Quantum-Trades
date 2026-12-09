@@ -92,7 +92,7 @@ if (bot) {
       }
       const lines = await Promise.all(wallets.map(async (wallet) => {
         const balance = await solana.getBalance(wallet.publicKey);
-        return `<b>${escapeHtml(wallet.label)}</b> — <code>${formatUnits(balance.toString(), 9)} SOL</code>\n<code>${wallet.publicKey}</code>`;
+        return `<b>${escapeHtml(wallet.label)}</b> · <code>${formatUnits(balance.toString(), 9)} SOL</code>\nID: <code>${wallet.id}</code>\n<code>${wallet.publicKey}</code>${wallet.isDefault ? " · DEFAULT" : ""}`;
       }));
       await ctx.reply("<b>LINKED WALLETS</b>\n\n" + lines.join("\n\n") + "\n\n<i>Watch-only. No signing keys are stored or used.</i>", { parse_mode: "HTML" });
     } catch {
@@ -102,43 +102,112 @@ if (bot) {
 
   bot.command("wallet", async (ctx) => {
     if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
     const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
-    if (parts[0] !== "add" || !parts[1]) {
-      await ctx.reply("Usage: <code>/wallet add ADDRESS [LABEL]</code>\nThis adds a watch-only public address. It does not import a private key.", { parse_mode: "HTML" });
-      return;
-    }
-    const address = parts[1];
-    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
-      await ctx.reply("That does not look like a valid Solana address.");
-      return;
-    }
-    const label = (parts.slice(2).join(" ") || "Watch wallet").slice(0, 32);
-    try {
-      const user = await ensureTelegramUser(ctx.from);
-      const existing = await prisma.wallet.findFirst({ where: { userId: user.id, publicKey: address, network: config.SOLANA_NETWORK } });
-      if (existing) {
-        await ctx.reply("That address is already linked to your account.");
+    const action = parts[0]?.toLowerCase();
+
+    if (action === "add") {
+      const address = parts[1] ?? "";
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+        await ctx.reply("Usage: <code>/wallet add ADDRESS [LABEL]</code>", { parse_mode: "HTML" });
         return;
       }
-      const balance = await solana.getBalance(address);
-      const existingCount = await prisma.wallet.count({ where: { userId: user.id } });
-      await prisma.wallet.create({
-        data: {
-          userId: user.id,
-          label,
-          publicKey: address,
-          kind: "EXTERNAL",
-          isDefault: existingCount === 0,
-          network: config.SOLANA_NETWORK
+      const label = (parts.slice(2).join(" ") || "Watch wallet").slice(0, 32);
+      try {
+        const existing = await prisma.wallet.findFirst({
+          where: { userId: user.id, publicKey: address, network: config.SOLANA_NETWORK }
+        });
+        if (existing) {
+          await ctx.reply("That address is already linked to your account.");
+          return;
+        }
+        const balance = await solana.getBalance(address);
+        const existingCount = await prisma.wallet.count({ where: { userId: user.id } });
+        await prisma.wallet.create({
+          data: {
+            userId: user.id,
+            label,
+            publicKey: address,
+            kind: "EXTERNAL",
+            isDefault: existingCount === 0,
+            network: config.SOLANA_NETWORK
+          }
+        });
+        await ctx.reply(
+          "<b>WATCH-ONLY WALLET LINKED</b>\nName: <b>" + escapeHtml(label) + "</b>\n" +
+          "Address: <code>" + address + "</code>\nBalance: <code>" +
+          formatUnits(balance.toString(), 9) + " SOL</code>\n\n" +
+          "<i>No private key was requested or stored. This wallet cannot sign transactions.</i>",
+          { parse_mode: "HTML" }
+        );
+      } catch {
+        await ctx.reply("Could not link this address. It may already be linked, or the Solana RPC is temporarily unavailable.");
+      }
+      return;
+    }
+
+    if (action === "default") {
+      const walletId = parts[1];
+      if (!walletId) {
+        await ctx.reply("Usage: <code>/wallet default WALLET_ID</code>. Find IDs with <code>/wallets</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+      if (!wallet) {
+        await ctx.reply("Wallet not found in your account.");
+        return;
+      }
+      await prisma.$transaction([
+        prisma.wallet.updateMany({ where: { userId: user.id, isDefault: true }, data: { isDefault: false } }),
+        prisma.wallet.update({ where: { id: wallet.id }, data: { isDefault: true } })
+      ]);
+      await ctx.reply("<b>DEFAULT WALLET UPDATED</b>\n" + escapeHtml(wallet.label) +
+        " is now your selected default watch-only wallet.", { parse_mode: "HTML" });
+      return;
+    }
+
+    if (action === "remove") {
+      const walletId = parts[1];
+      if (!walletId) {
+        await ctx.reply("Usage: <code>/wallet remove WALLET_ID</code>. Find IDs with <code>/wallets</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+      if (!wallet) {
+        await ctx.reply("Wallet not found in your account.");
+        return;
+      }
+      const [authorizationCount, orderCount] = await Promise.all([
+        prisma.walletAuthorization.count({ where: { walletId: wallet.id } }),
+        prisma.tradingOrder.count({ where: { walletId: wallet.id, status: { in: ["PENDING", "TRIGGERED", "SUBMITTED"] } } })
+      ]);
+      if (authorizationCount > 0 || orderCount > 0) {
+        await ctx.reply("This wallet has authorization or non-terminal order records. Revoke/cancel those records before unlinking it.");
+        return;
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.wallet.delete({ where: { id: wallet.id } });
+        if (wallet.isDefault) {
+          const next = await tx.wallet.findFirst({
+            where: { userId: user.id },
+            orderBy: { createdAt: "asc" }
+          });
+          if (next) await tx.wallet.update({ where: { id: next.id }, data: { isDefault: true } });
         }
       });
-      await ctx.reply(
-        `<b>WATCH-ONLY WALLET LINKED</b>\nName: <b>${escapeHtml(label)}</b>\nAddress: <code>${address}</code>\nBalance: <code>${formatUnits(balance.toString(), 9)} SOL</code>\n\n<i>No private key was requested or stored. This wallet cannot trade through the bot.</i>`,
-        { parse_mode: "HTML" }
-      );
-    } catch {
-      await ctx.reply("Could not link this address. It may already be linked, or the Solana RPC is temporarily unavailable.");
+      await ctx.reply("Wallet unlinked from this account. No on-chain assets were moved or changed.");
+      return;
     }
+
+    await ctx.reply(
+      "<b>WALLET MANAGER</b>\n" +
+      "<code>/wallet add ADDRESS [LABEL]</code>\n" +
+      "<code>/wallet default WALLET_ID</code>\n" +
+      "<code>/wallet remove WALLET_ID</code>\n" +
+      "<code>/wallets</code>\n\n" +
+      "<i>All linked wallets are watch-only. Never send a seed phrase or private key to the bot.</i>",
+      { parse_mode: "HTML" }
+    );
   });
 
   bot.command("quote", async (ctx) => {
