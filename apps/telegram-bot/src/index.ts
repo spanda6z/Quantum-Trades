@@ -609,7 +609,7 @@ if (bot) {
         await ctx.reply(
           "<b>LIMIT ORDER DRAFT SAVED</b>\n" +
           "ID: <code>" + order.id + "</code>\n" +
-          "Wallet: <code>" + wallet.label + "</code>\n" +
+          "Wallet: <code>" + escapeHtml(wallet.label) + "</code>\n" +
           "Side: <code>" + side + "</code>\n" +
           "Token: <code>" + tokenMint + "</code>\n" +
           "Trigger: <code>$" + triggerPrice + "</code>\n" +
