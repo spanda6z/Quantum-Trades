@@ -535,6 +535,142 @@ if (bot) {
     await ctx.reply("Unknown action. Use <code>/copy help</code>.", { parse_mode: "HTML" });
   });
 
+  bot.command("order", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
+    const action = parts[0]?.toLowerCase();
+
+    if (!action || action === "help") {
+      await ctx.reply(
+        "<b>ACTIVE ORDERS — LIMIT ORDER DRAFTS</b>\n" +
+        "<code>/order create WALLET_ID TOKEN_MINT BUY|SELL TRIGGER_PRICE AMOUNT [EXPIRY_HOURS]</code>\n" +
+        "<code>/order list</code>\n<code>/order cancel ORDER_ID</code>\n\n" +
+        "<i>Trigger price is USD per token. BUY amount is a SOL budget; SELL amount is token units. Orders are saved as drafts only; no price monitor or execution is active.</i>",
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+
+    if (action === "create") {
+      if (parts.length < 6 || parts.length > 7) {
+        await ctx.reply("Usage: <code>/order create WALLET_ID TOKEN_MINT BUY|SELL TRIGGER_PRICE AMOUNT [EXPIRY_HOURS]</code>", { parse_mode: "HTML" });
+        return;
+      }
+      try {
+        const walletId = parts[1] ?? "";
+        const tokenMint = parts[2] ?? "";
+        const side = (parts[3] ?? "").toUpperCase();
+        const triggerPrice = parts[4] ?? "";
+        const amount = parts[5] ?? "";
+        const expiryHours = parts[6] === undefined ? 24 : Number(parts[6]);
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(tokenMint)) {
+          throw new Error("Token mint must be a valid Solana address.");
+        }
+        if (side !== "BUY" && side !== "SELL") {
+          throw new Error("Side must be BUY or SELL.");
+        }
+        if (!/^(?:\d+\.?\d*|\.\d+)$/.test(triggerPrice) || !Number.isFinite(Number(triggerPrice)) || Number(triggerPrice) <= 0) {
+          throw new Error("Trigger price must be a positive USD number.");
+        }
+        if (!/^(?:\d+\.?\d*|\.\d+)$/.test(amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+          throw new Error("Amount must be a positive number.");
+        }
+        if (!Number.isInteger(expiryHours) || expiryHours < 1 || expiryHours > 720) {
+          throw new Error("Expiry must be between 1 and 720 hours.");
+        }
+        const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+        if (!wallet) {
+          throw new Error("Wallet ID not found in your linked wallets. Use /wallets to view your wallet IDs.");
+        }
+        const expiresAt = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
+        const order = await prisma.tradingOrder.create({
+          data: {
+            userId: user.id,
+            walletId: wallet.id,
+            tokenMint,
+            side,
+            orderType: "LIMIT",
+            triggerPrice,
+            amount,
+            status: "PENDING",
+            expiresAt,
+            lastCheckedAt: null,
+            config: {
+              quoteCurrency: "USD",
+              buyAmountUnit: "SOL",
+              sellAmountUnit: "TOKEN",
+              monitoringEnabled: false,
+              executionEnabled: false,
+              createdVia: "telegram"
+            }
+          }
+        });
+        await ctx.reply(
+          "<b>LIMIT ORDER DRAFT SAVED</b>\n" +
+          "ID: <code>" + order.id + "</code>\n" +
+          "Wallet: <code>" + wallet.label + "</code>\n" +
+          "Side: <code>" + side + "</code>\n" +
+          "Token: <code>" + tokenMint + "</code>\n" +
+          "Trigger: <code>$" + triggerPrice + "</code>\n" +
+          "Amount: <code>" + amount + (side === "BUY" ? " SOL budget" : " token units") + "</code>\n" +
+          "Expires: <code>" + expiresAt.toISOString() + "</code>\n" +
+          "Status: <code>PENDING · NOT MONITORED</code>\n\n" +
+          "<i>This is a saved order definition. It will not trigger or submit a transaction.</i>",
+          { parse_mode: "HTML", reply_markup: mainMenu }
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not save order draft.";
+        await ctx.reply(escapeHtml(message), { parse_mode: "HTML" });
+      }
+      return;
+    }
+
+    if (action === "list") {
+      const orders = await prisma.tradingOrder.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 15
+      });
+      if (orders.length === 0) {
+        await ctx.reply("No order drafts saved. Use <code>/order help</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const lines = orders.map((order) =>
+        "<b>" + order.side + " " + order.orderType + "</b> · <code>" + order.status + "</code>\n" +
+        "ID: <code>" + order.id + "</code>\n" +
+        "Token: <code>" + order.tokenMint + "</code>\n" +
+        "Trigger: <code>$" + escapeHtml(order.triggerPrice) + "</code> · Amount: <code>" + escapeHtml(order.amount) + "</code>"
+      );
+      await ctx.reply("<b>ACTIVE ORDERS</b>\n\n" + lines.join("\n\n") +
+        "\n\n<i>PENDING orders are saved definitions only. Monitoring and execution are disabled.</i>",
+        { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+
+    if (action === "cancel") {
+      const id = parts[1];
+      if (!id) {
+        await ctx.reply("Usage: <code>/order cancel ORDER_ID</code>", { parse_mode: "HTML" });
+        return;
+      }
+      const existing = await prisma.tradingOrder.findFirst({ where: { id, userId: user.id } });
+      if (!existing) {
+        await ctx.reply("Order not found in your account.");
+        return;
+      }
+      if (existing.status === "CANCELLED" || existing.status === "CONFIRMED" || existing.status === "FAILED") {
+        await ctx.reply("This order is already terminal: " + existing.status + ".");
+        return;
+      }
+      await prisma.tradingOrder.update({ where: { id: existing.id }, data: { status: "CANCELLED" } });
+      await ctx.reply("Order <code>" + existing.id + "</code> cancelled. No on-chain transaction was involved.", { parse_mode: "HTML" });
+      return;
+    }
+
+    await ctx.reply("Unknown action. Use <code>/order help</code>.", { parse_mode: "HTML" });
+  });
+
   bot.command("positions", async (ctx) => {
     if (!ctx.from) return;
     try {
@@ -666,6 +802,10 @@ if (bot) {
     }
     if (key === "signals") {
       await ctx.reply("<b>SIGNAL WALLETS</b>\nAdd, list, and remove tracked wallets with <code>/track help</code>.\n\nMonitoring is read-only. No automatic copying is enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "orders") {
+      await ctx.reply("<b>ACTIVE ORDERS</b>\nCreate, list, and cancel saved limit-order definitions with <code>/order help</code>.\n\nPrice monitoring and transaction execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
