@@ -1174,7 +1174,7 @@ if (bot) {
     }
     await ctx.answerCallbackQuery();
     if (key === "wallets") {
-      await ctx.reply("<b>WALLET MANAGER</b>\nAdd a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Watch-only mode. Key import and transaction signing are not enabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.reply("<b>WALLET MANAGER</b>\nCreate a wallet during first-run setup, or link a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Generated recovery keys are shown once and never stored by the bot. Transaction signing is not enabled yet.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "dca") {
