@@ -18,21 +18,21 @@ export interface TokenMarketStats {
 
 export interface ScannedToken {
   id: string;
-  name?: string;
-  symbol?: string;
+  name?: string | undefined;
+  symbol?: string | undefined;
   decimals?: number | undefined;
-  icon?: string;
-  isVerified?: boolean;
+  icon?: string | undefined;
+  isVerified?: boolean | undefined;
   holderCount?: number | undefined;
   liquidity?: number | undefined;
   mcap?: number | undefined;
   fdv?: number | undefined;
   usdPrice?: number | undefined;
   price?: number | undefined;
-  audit?: TokenAudit;
-  stats5m?: TokenMarketStats;
-  stats1h?: TokenMarketStats;
-  stats24h?: TokenMarketStats;
+  audit?: TokenAudit | undefined;
+  stats5m?: TokenMarketStats | undefined;
+  stats1h?: TokenMarketStats | undefined;
+  stats24h?: TokenMarketStats | undefined;
 }
 
 function asNumber(value: unknown): number | undefined {
