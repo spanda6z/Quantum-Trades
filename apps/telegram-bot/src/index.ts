@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { randomBytes } from "node:crypto";
 import { Bot } from "grammy";
 import { config } from "../../../packages/config/src/index.js";
 import { prisma } from "../../../packages/database/src/index.js";
@@ -59,18 +60,33 @@ const bot = config.BOT_TOKEN ? new Bot(config.BOT_TOKEN) : null;
 if (bot) {
   bot.command("start", async (ctx) => {
     if (!ctx.from) return;
-    await prisma.user.upsert({
+    let user = await prisma.user.upsert({
       where: { telegramId: String(ctx.from.id) },
       create: {
         telegramId: String(ctx.from.id),
         username: ctx.from.username ?? null,
         language: ctx.from.language_code ?? "en"
       },
-      update: {
-        username: ctx.from.username ?? null,
-        language: ctx.from.language_code ?? "en"
-      }
+      update: { username: ctx.from.username ?? null }
     });
+    if (!user.referralCode) {
+      await prisma.user.updateMany({
+        where: { id: user.id, referralCode: null },
+        data: { referralCode: randomBytes(6).toString("hex") }
+      });
+      user = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    }
+    const startPayload = ctx.message?.text?.trim().split(/\\s+/)[1] ?? "";
+    if (startPayload.startsWith("ref_")) {
+      const referralCode = startPayload.slice(4).toLowerCase();
+      const owner = await prisma.user.findUnique({ where: { referralCode } });
+      if (owner && owner.id !== user.id) {
+        await prisma.referralLedger.createMany({
+          data: [{ ownerUserId: owner.id, referredUserId: user.id }],
+          skipDuplicates: true
+        });
+      }
+    }
 
     await ctx.reply(dashboardText(ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
@@ -967,6 +983,40 @@ if (bot) {
     await ctx.reply("Usage: <code>/guardian status</code>, <code>/guardian stop</code>, <code>/guardian resume</code>, or <code>/guardian scan TOKEN_MINT</code>.", { parse_mode: "HTML" });
   });
 
+  bot.command("referrals", async (ctx) => {
+    if (!ctx.from) return;
+    try {
+      let user = await ensureTelegramUser(ctx.from);
+      if (!user.referralCode) {
+        await prisma.user.updateMany({
+          where: { id: user.id, referralCode: null },
+          data: { referralCode: randomBytes(6).toString("hex") }
+        });
+        user = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+      }
+      const [referredCount, totals] = await Promise.all([
+        prisma.referralLedger.count({ where: { ownerUserId: user.id } }),
+        prisma.referralLedger.aggregate({
+          where: { ownerUserId: user.id },
+          _sum: { eligibleFeeLamports: true, commissionLamports: true }
+        })
+      ]);
+      const me = await ctx.api.getMe();
+      const link = `https://t.me/${me.username}?start=ref_${user.referralCode}`;
+      await ctx.reply(
+        "<b>QUANTUM REFERRALS</b>\\n" +
+        "Your invite link:\\n<code>" + link + "</code>\\n\\n" +
+        "Referred accounts: <code>" + referredCount + "</code>\\n" +
+        "Eligible trading fees: <code>" + (totals._sum.eligibleFeeLamports ?? 0n).toString() + " lamports</code>\\n" +
+        "Commission ledger: <code>" + (totals._sum.commissionLamports ?? 0n).toString() + " lamports</code>\\n\\n" +
+        "<i>Referral attribution is recorded, but commissions are not yet credited. Fee measurement, commission rate, settlement, and payout controls must be implemented before rewards become payable. No rate is currently promised.</i>",
+        { parse_mode: "HTML", reply_markup: mainMenu }
+      );
+    } catch {
+      await ctx.reply("Unable to load referral details right now. Please try again.");
+    }
+  });
+
   bot.command("analytics", async (ctx) => {
     if (!ctx.from) return;
     const user = await ensureTelegramUser(ctx.from);
@@ -1041,6 +1091,10 @@ if (bot) {
     }
     if (key === "guardian") {
       await ctx.reply("<b>QUANTUM GUARDIAN</b>\nView status with <code>/guardian status</code>.\nEmergency stop: <code>/guardian stop</code>.\nClear stop: <code>/guardian resume</code>.\nScan a token: <code>/guardian scan TOKEN_MINT</code>.\n\nRisk checks are indicators, not safety guarantees.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "referrals") {
+      await ctx.reply("Use <code>/referrals</code> to get your invite link and view attributed accounts. Commission payouts are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "analytics") {
