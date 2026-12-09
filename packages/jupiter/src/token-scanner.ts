@@ -1,34 +1,34 @@
 export interface TokenAudit {
-  mintAuthority?: string | null;
-  freezeAuthority?: string | null;
-  topHoldersPercentage?: number;
-  devBalancePercentage?: number;
-  devMigrations?: number;
-  organicScore?: number;
-  isSus?: boolean;
+  mintAuthority?: string | null | undefined;
+  freezeAuthority?: string | null | undefined;
+  topHoldersPercentage?: number | undefined;
+  devBalancePercentage?: number | undefined;
+  devMigrations?: number | undefined;
+  organicScore?: number | undefined;
+  isSus?: boolean | undefined;
 }
 
 export interface TokenMarketStats {
-  priceChange?: number;
-  buyVolume?: number;
-  sellVolume?: number;
-  numBuys?: number;
-  numSells?: number;
+  priceChange?: number | undefined;
+  buyVolume?: number | undefined;
+  sellVolume?: number | undefined;
+  numBuys?: number | undefined;
+  numSells?: number | undefined;
 }
 
 export interface ScannedToken {
   id: string;
   name?: string;
   symbol?: string;
-  decimals?: number;
+  decimals?: number | undefined;
   icon?: string;
   isVerified?: boolean;
-  holderCount?: number;
-  liquidity?: number;
-  mcap?: number;
-  fdv?: number;
-  usdPrice?: number;
-  price?: number;
+  holderCount?: number | undefined;
+  liquidity?: number | undefined;
+  mcap?: number | undefined;
+  fdv?: number | undefined;
+  usdPrice?: number | undefined;
+  price?: number | undefined;
   audit?: TokenAudit;
   stats5m?: TokenMarketStats;
   stats1h?: TokenMarketStats;
@@ -95,7 +95,7 @@ export class JupiterTokenScanner {
     this.apiKey = config.apiKey;
   }
 
-  private readonly apiKey?: string;
+  private readonly apiKey: string | undefined;
 
   async search(query: string): Promise<ScannedToken[]> {
     const url = new URL("/tokens/v2/search", this.baseUrl);
