@@ -898,6 +898,39 @@ if (bot) {
     await ctx.reply("Usage: <code>/guardian status</code>, <code>/guardian stop</code>, <code>/guardian resume</code>, or <code>/guardian scan TOKEN_MINT</code>.", { parse_mode: "HTML" });
   });
 
+  bot.command("analytics", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const [
+      walletCount, trackedCount, dcaDrafts, copyDrafts, pendingOrders,
+      swapCount, confirmedSwaps, failedSwaps
+    ] = await Promise.all([
+      prisma.wallet.count({ where: { userId: user.id } }),
+      prisma.trackedWallet.count({ where: { userId: user.id, isActive: true } }),
+      prisma.dcaStrategy.count({ where: { userId: user.id, status: "DRAFT" } }),
+      prisma.copyStrategy.count({ where: { userId: user.id, status: "DRAFT" } }),
+      prisma.tradingOrder.count({ where: { userId: user.id, status: "PENDING" } }),
+      prisma.swapTransaction.count({ where: { userId: user.id } }),
+      prisma.swapTransaction.count({ where: { userId: user.id, status: "CONFIRMED" } }),
+      prisma.swapTransaction.count({ where: { userId: user.id, status: "FAILED" } })
+    ]);
+    await ctx.reply(
+      "<b>PORTFOLIO & ACTIVITY ANALYTICS</b>\n" +
+      "<b>Connected assets</b>\n" +
+      "Linked wallets: <code>" + walletCount + "</code>\n" +
+      "Tracked signal wallets: <code>" + trackedCount + "</code>\n\n" +
+      "<b>Strategy workspace</b>\n" +
+      "DCA drafts: <code>" + dcaDrafts + "</code>\n" +
+      "Copy trading drafts: <code>" + copyDrafts + "</code>\n" +
+      "Pending order definitions: <code>" + pendingOrders + "</code>\n\n" +
+      "<b>Swap ledger</b>\n" +
+      "Recorded swaps: <code>" + swapCount + "</code>\n" +
+      "Confirmed: <code>" + confirmedSwaps + "</code> · Failed: <code>" + failedSwaps + "</code>\n\n" +
+      "<i>Live market valuation, realized/unrealized P&amp;L, ROI, win rate, and fee analytics are unavailable until trade execution and cost-basis accounting are implemented. No performance is inferred from wallet balances.</i>",
+      { parse_mode: "HTML", reply_markup: mainMenu }
+    );
+  });
+
   bot.command("menu", async (ctx) => {
     await ctx.reply("<b>QUANTUM TRADES</b>\nSelect a module.", {
       parse_mode: "HTML",
@@ -939,6 +972,14 @@ if (bot) {
     }
     if (key === "guardian") {
       await ctx.reply("<b>QUANTUM GUARDIAN</b>\nView status with <code>/guardian status</code>.\nEmergency stop: <code>/guardian stop</code>.\nClear stop: <code>/guardian resume</code>.\nScan a token: <code>/guardian scan TOKEN_MINT</code>.\n\nRisk checks are indicators, not safety guarantees.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "analytics") {
+      await ctx.reply("Use <code>/analytics</code> for your wallet, strategy, order, and swap-ledger activity summary. P&amp;L and ROI are not available until execution and cost-basis accounting are implemented.", { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
+    if (key === "help") {
+      await ctx.reply("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
