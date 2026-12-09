@@ -23,6 +23,18 @@ export const walletChoiceKeyboard = new InlineKeyboard()
 export const backupDoneKeyboard = new InlineKeyboard()
   .text("I've saved my recovery key", "onboard:backup_done");
 
+export const guardianKeyboard = new InlineKeyboard()
+  .text("🛡 GUARDIAN DASHBOARD", "guardian:dashboard").row()
+  .text("🔎 TOKEN SECURITY", "guardian:token").text("💧 LIQUIDITY GUARD", "guardian:liquidity").row()
+  .text("🐋 WHALE ACTIVITY MONITOR", "guardian:whales").row()
+  .text("📉 PRICE PROTECTION", "guardian:price").text("⚙️ SLIPPAGE GUARD", "guardian:slippage").row()
+  .text("🚨 SUSPICIOUS TRANSACTIONS", "guardian:transactions").row()
+  .text("🤖 AUTO-PROTECT SETTINGS", "guardian:auto").row()
+  .text("🔔 ALERT HISTORY", "guardian:alerts").text("📊 RISK REPORT", "guardian:report").row()
+  .text("⛔ EMERGENCY STOP", "guardian:stop").row()
+  .text("⚙️ GUARDIAN SETTINGS", "guardian:settings").row()
+  .text("⬅ MAIN MENU", "menu:home");
+
 export const introText = (language: string, displayName: string) => {
   const copy: Record<string, [string, string, string]> = {
     en: ["Welcome", "Choose your language to get started.", "A Solana trading workspace for wallets, swaps, strategies and portfolio tools."],
