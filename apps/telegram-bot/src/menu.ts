@@ -1,13 +1,18 @@
 import { InlineKeyboard } from "grammy";
 
+/**
+ * Telegram controls the actual button font, shape and color from the user's
+ * client theme. Keep labels short and consistent so the interface feels calm
+ * and deliberate across iOS, Android and Desktop.
+ */
 export const mainMenu = new InlineKeyboard()
-  .text("👛 WALLETS", "menu:wallets").text("⇄ TRADE", "menu:trade").row()
-  .text("DCA ENGINE", "menu:dca").text("COPY TRADING", "menu:copy").row()
-  .text("SIGNAL WALLETS", "menu:signals").text("ACTIVE ORDERS", "menu:orders").row()
-  .text("POSITIONS", "menu:positions").text("TOKEN SCANNER", "menu:scanner").row()
-  .text("ANALYTICS", "menu:analytics").text("QUANTUM GUARDIAN", "menu:guardian").row()
-  .text("REFERRALS", "menu:referrals").text("SETTINGS", "menu:settings").row()
-  .text("HELP & SUPPORT", "menu:help");
+  .text("Wallets", "menu:wallets").text("Trade", "menu:trade").row()
+  .text("DCA Engine", "menu:dca").text("Copy Trading", "menu:copy").row()
+  .text("Signal Wallets", "menu:signals").text("Active Orders", "menu:orders").row()
+  .text("Positions", "menu:positions").text("Token Scanner", "menu:scanner").row()
+  .text("Analytics", "menu:analytics").text("Quantum Guardian", "menu:guardian").row()
+  .text("Referrals", "menu:referrals").text("Settings", "menu:settings").row()
+  .text("Help & Support", "menu:help");
 
 export const languageKeyboard = new InlineKeyboard()
   .text("English", "onboard:lang:en").text("Français", "onboard:lang:fr").row()
@@ -15,34 +20,32 @@ export const languageKeyboard = new InlineKeyboard()
   .text("中文", "onboard:lang:zh");
 
 export const walletChoiceKeyboard = new InlineKeyboard()
-  .text("Create a new wallet", "onboard:create_wallet").row()
-  .text("Link an existing wallet", "onboard:link_wallet").row()
+  .text("Create wallet", "onboard:create_wallet").text("Import wallet", "onboard:link_wallet").row()
   .text("Skip for now", "onboard:skip");
 
 export const backupDoneKeyboard = new InlineKeyboard()
   .text("I've saved my recovery key", "onboard:backup_done");
 
 export const walletMenu = new InlineKeyboard()
-  .text("＋ GENERATE NEW WALLET", "wallet:generate").row()
-  .text("📥 IMPORT WALLET", "wallet:import").text("🔄 SWITCH WALLET", "wallet:switch").row()
-  .text("💰 WALLET BALANCES", "wallet:balances").row()
-  .text("📤 SEND SOL", "wallet:send").text("📥 RECEIVE", "wallet:receive").row()
-  .text("📋 COPY ADDRESS", "wallet:copy").text("📜 TRANSACTIONS", "wallet:transactions").row()
-  .text("🔐 SECURITY & BACKUP", "wallet:security").row()
-  .text("✏️ RENAME WALLET", "wallet:rename").text("🗑 REMOVE WALLET", "wallet:remove").row()
-  .text("⬅ MAIN MENU", "menu:home");
+  .text("Generate wallet", "wallet:generate").text("Import wallet", "wallet:import").row()
+  .text("Switch wallet", "wallet:switch").text("Wallet balances", "wallet:balances").row()
+  .text("Send SOL", "wallet:send").text("Receive", "wallet:receive").row()
+  .text("Copy address", "wallet:copy").text("Transactions", "wallet:transactions").row()
+  .text("Security & backup", "wallet:security").row()
+  .text("Rename wallet", "wallet:rename").text("Remove wallet", "wallet:remove").row()
+  .text("Main menu", "menu:home");
 
 export const guardianKeyboard = new InlineKeyboard()
-  .text("🛡 GUARDIAN DASHBOARD", "guardian:dashboard").row()
-  .text("🔎 TOKEN SECURITY", "guardian:token").text("💧 LIQUIDITY GUARD", "guardian:liquidity").row()
-  .text("🐋 WHALE ACTIVITY MONITOR", "guardian:whales").row()
-  .text("📉 PRICE PROTECTION", "guardian:price").text("⚙️ SLIPPAGE GUARD", "guardian:slippage").row()
-  .text("🚨 SUSPICIOUS TRANSACTIONS", "guardian:transactions").row()
-  .text("🤖 AUTO-PROTECT SETTINGS", "guardian:auto").row()
-  .text("🔔 ALERT HISTORY", "guardian:alerts").text("📊 RISK REPORT", "guardian:report").row()
-  .text("⛔ EMERGENCY STOP", "guardian:stop").row()
-  .text("⚙️ GUARDIAN SETTINGS", "guardian:settings").row()
-  .text("⬅ MAIN MENU", "menu:home");
+  .text("Guardian overview", "guardian:dashboard").row()
+  .text("Token security", "guardian:token").text("Liquidity monitor", "guardian:liquidity").row()
+  .text("Wallet activity", "guardian:whales").text("Price protection", "guardian:price").row()
+  .text("Slippage limits", "guardian:slippage").text("Suspicious activity", "guardian:transactions").row()
+  .text("Auto-Protect", "guardian:auto").text("Alert history", "guardian:alerts").row()
+  .text("Risk report", "guardian:report").text("Emergency stop", "guardian:stop").row()
+  .text("Guardian settings", "guardian:settings").row()
+  .text("Main menu", "menu:home");
+
+const divider = "────────────────────";
 
 export const introText = (language: string, displayName: string) => {
   const copy: Record<string, [string, string, string]> = {
@@ -53,33 +56,40 @@ export const introText = (language: string, displayName: string) => {
     zh: ["欢迎", "请选择语言以开始。", "用于钱包、兑换、策略和投资组合工具的 Solana 工作区。"]
   };
   const [welcome, prompt, description] = copy[language] ?? copy.en!;
-  return `<b>⚡ QUANTUM TRADES</b>\n━━━━━━━━━━━━━━━━━━\n${welcome}, ${escapeHtml(displayName)}.\n${description}\n\n<b>${prompt}</b>`;
+  return [
+    "<b>QUANTUM TRADES</b>",
+    divider,
+    `${welcome}, ${escapeHtml(displayName)}.`,
+    description,
+    "",
+    `<b>${prompt}</b>`
+  ].join("\\n");
 };
 
 export const walletChoiceText = (language: string) => {
   const copy: Record<string, string> = {
-    en: "<b>WALLET SETUP</b>\nCreate a new Solana wallet, link an existing public address in watch-only mode, or skip this step.",
-    fr: "<b>CONFIGURATION DU PORTEFEUILLE</b>\nCréez un portefeuille Solana, associez une adresse publique en lecture seule ou ignorez cette étape.",
-    es: "<b>CONFIGURACIÓN DE WALLET</b>\nCrea una wallet Solana, vincula una dirección pública en modo de solo lectura u omite este paso.",
-    pt: "<b>CONFIGURAÇÃO DA CARTEIRA</b>\nCrie uma carteira Solana, vincule um endereço público somente para leitura ou ignore esta etapa.",
-    zh: "<b>钱包设置</b>\n创建新的 Solana 钱包、以只读方式关联现有公钥，或暂时跳过。"
+    en: "<b>WALLET SETUP</b>\\nCreate a Solana wallet, import an existing wallet, or continue in watch-only mode.",
+    fr: "<b>CONFIGURATION DU PORTEFEUILLE</b>\\nCréez un portefeuille Solana, importez un portefeuille existant ou continuez en mode lecture seule.",
+    es: "<b>CONFIGURACIÓN DE WALLET</b>\\nCrea una wallet Solana, importa una wallet existente o continúa en modo de solo lectura.",
+    pt: "<b>CONFIGURAÇÃO DA CARTEIRA</b>\\nCrie uma carteira Solana, importe uma carteira existente ou continue em modo somente leitura.",
+    zh: "<b>钱包设置</b>\\n创建 Solana 钱包、导入现有钱包，或以只读模式继续。"
   };
   return copy[language] ?? copy.en!;
 };
 
 export const dashboardText = (displayName: string) =>
   [
-    "<b>⚡ QUANTUM TRADES</b>",
-    "━━━━━━━━━━━━━━━━━━",
+    "<b>QUANTUM TRADES</b>",
+    divider,
     `Welcome, ${escapeHtml(displayName)}`,
     "",
-    "<b>PORTFOLIO OVERVIEW</b>",
-    "Portfolio: <b>Connect a wallet to view</b>",
+    "<b>PORTFOLIO</b>",
+    "Wallet: <b>Not connected</b>",
     "Network: Solana Mainnet",
-    "Execution: Manual approval",
+    "Trading mode: Manual approval",
     "",
-    "Select a module below."
-  ].join("\n");
+    "Choose a workspace below."
+  ].join("\\n");
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
