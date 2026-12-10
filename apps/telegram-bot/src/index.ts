@@ -1375,7 +1375,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
       alerts: "Alert History is empty because Guardian alert collection has not been implemented.",
       report: "Risk Report: live risk scoring and historical alert aggregation are not implemented yet."
     };
-    await ctx.api.sendMessage(ctx.chat!.id, "<b>QUANTUM GUARDIAN</b>\n" + (details[action] ?? "This Guardian category is not available yet."), { parse_mode: "HTML", reply_markup: guardianKeyboard });
+    await ctx.editMessageText( "<b>QUANTUM GUARDIAN</b>\n" + (details[action] ?? "This Guardian category is not available yet."), { parse_mode: "HTML", reply_markup: guardianKeyboard });
   });
 
   bot.callbackQuery(/^menu:(.+)$/, async (ctx) => {
