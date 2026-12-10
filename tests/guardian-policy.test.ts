@@ -107,3 +107,15 @@ test("Auto-Protect blocks malformed quote values", () => {
   assert.equal(decision.allowed, false);
   assert.ok(decision.reasons.includes("slippage_data_invalid"));
 });
+
+
+test("Auto-Protect blocks elevated medium-risk tokens", () => {
+  const decision = evaluateTradeProtection({
+    emergencyStop: false, autoProtectEnabled: true, maximumSlippageBps: 100,
+    maximumPriceImpactPercent: 2, minimumLiquidityUsd: 25_000,
+    quoteSlippageBps: 50, quotePriceImpactPercent: 0.5,
+    observedLiquidityUsd: 100_000, riskLevel: "MEDIUM"
+  });
+  assert.equal(decision.allowed, false);
+  assert.ok(decision.reasons.includes("token_elevated_risk"));
+});
