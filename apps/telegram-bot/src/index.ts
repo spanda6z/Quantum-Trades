@@ -7,7 +7,7 @@ import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
-import { backupDoneKeyboard, dashboardText, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletChoiceText } from "./menu.js";
+import { backupDoneKeyboard, dashboardText, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletMenu, walletChoiceText } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
@@ -1165,6 +1165,41 @@ if (bot) {
     });
   });
 
+  bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
+    const action = ctx.match[1] ?? "";
+    await ctx.answerCallbackQuery();
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const wallet = await prisma.wallet.findFirst({ where: { userId: user.id, isDefault: true } }) ??
+      await prisma.wallet.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
+    if (action === "generate") {
+      await ctx.editMessageText("<b>GENERATE NEW WALLET</b>\nUse the secure wallet creation flow through <code>/start</code>. A recovery key is displayed once and is not stored by the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
+    } else if (action === "import") {
+      await ctx.editMessageText("<b>IMPORT WALLET</b>\nPrivate-key import is not enabled. Link a public address in watch-only mode with <code>/wallet add ADDRESS [LABEL]</code>. Never send a seed phrase or private key to the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
+    } else if (action === "switch") {
+      await ctx.editMessageText("<b>SWITCH WALLET</b>\nView wallet IDs with <code>/wallets</code>, then set the default with <code>/wallet default WALLET_ID</code>.", { parse_mode: "HTML", reply_markup: walletMenu });
+    } else if (!wallet) {
+      await ctx.editMessageText("No wallet is linked yet. Create one with /start or link a public address with /wallet add.", { reply_markup: walletMenu });
+    } else if (["balances", "receive", "copy", "security"].includes(action)) {
+      const lamports = await solana.getBalance(wallet.publicKey);
+      const tokens = await solana.getTokenBalances(wallet.publicKey);
+      const positiveTokens = tokens.filter((t) => BigInt(t.amount) > 0n);
+      let message = "";
+      if (action === "balances") message = "<b>WALLET BALANCES</b>\nSOL: <code>" + (Number(lamports) / 1e9).toFixed(6) + "</code>\nSPL token mints: <code>" + positiveTokens.length + "</code>\nUse <code>/positions</code> for token details.";
+      if (action === "receive" || action === "copy") message = "<b>RECEIVE / WALLET ADDRESS</b>\n<code>" + wallet.publicKey + "</code>\nSend only assets on Solana to this address.";
+      if (action === "security") message = "<b>WALLET SECURITY</b>\nType: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Generated; recovery key not stored") + "\nNetwork: " + wallet.network + "\nSigning: Disabled.";
+      await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu });
+    } else {
+      const actions: Record<string,string> = {
+        send: "SOL transfers are not enabled; no transaction can be submitted.",
+        transactions: "On-chain transaction history is not integrated. Recorded swaps can be reviewed with /analytics.",
+        rename: "Wallet rename is not implemented yet.",
+        remove: "Use /wallets to find the wallet ID, then /wallet remove WALLET_ID. Assets are not moved."
+      };
+      await ctx.editMessageText("<b>WALLET MANAGEMENT</b>\n" + (actions[action] ?? "This action is unavailable."), { parse_mode: "HTML", reply_markup: walletMenu });
+    }
+  });
+
   bot.callbackQuery(/^guardian:(.+)$/, async (ctx) => {
     const action = ctx.match[1] ?? "";
     await ctx.answerCallbackQuery();
@@ -1207,7 +1242,7 @@ if (bot) {
     }
     await ctx.answerCallbackQuery();
     if (key === "wallets") {
-      await ctx.reply("<b>WALLET MANAGER</b>\nCreate a wallet during first-run setup, or link a public address: <code>/wallet add ADDRESS [LABEL]</code>\nView linked balances: <code>/wallets</code>\n\n<i>Generated recovery keys are shown once and never stored by the bot. Transaction signing is not enabled yet.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>⚡ QUANTUM TRADES</b>\n━━━━━━━━━━━━━━━━━━\n👛 <b>WALLET MANAGEMENT</b>\nCreate a wallet during first-run setup or link a public address with <code>/wallet add ADDRESS [LABEL]</code>.\n\n<i>Recovery keys are never stored by the bot. Transaction signing is not enabled.</i>", { parse_mode: "HTML", reply_markup: walletMenu });
       return;
     }
     if (key === "dca") {
