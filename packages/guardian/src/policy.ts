@@ -1,0 +1,113 @@
+export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "UNKNOWN";
+
+export interface TokenRiskSnapshot {
+  mintAuthorityRevoked?: boolean;
+  freezeAuthorityRevoked?: boolean;
+  liquidityUsd?: number;
+  tokenAgeHours?: number;
+  topHoldersPercentage?: number;
+  devHoldingsPercentage?: number;
+  suspiciousActivity?: boolean;
+  observedAt?: Date;
+}
+
+export interface GuardianThresholds {
+  minimumLiquidityUsd: number;
+  minimumTokenAgeHours: number;
+  maximumTopHoldersPercentage: number;
+  maximumDevHoldingsPercentage: number;
+  maximumDataAgeMs: number;
+}
+
+export interface RiskAssessment {
+  level: RiskLevel;
+  reasons: string[];
+  checkedAt: Date;
+  dataComplete: boolean;
+}
+
+const finiteNonNegative = (value: number | undefined): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+export function assessTokenRisk(
+  snapshot: TokenRiskSnapshot,
+  thresholds: GuardianThresholds,
+  now = new Date()
+): RiskAssessment {
+  const required: Array<keyof TokenRiskSnapshot> = [
+    "mintAuthorityRevoked",
+    "freezeAuthorityRevoked",
+    "liquidityUsd",
+    "tokenAgeHours",
+    "topHoldersPercentage",
+    "devHoldingsPercentage",
+    "suspiciousActivity",
+    "observedAt"
+  ];
+  const missing = required.filter((key) => snapshot[key] === undefined);
+  const reasons: string[] = [];
+
+  if (snapshot.observedAt && now.getTime() - snapshot.observedAt.getTime() > thresholds.maximumDataAgeMs) {
+    reasons.push("security_data_stale");
+  }
+  if (snapshot.mintAuthorityRevoked === false) reasons.push("mint_authority_active");
+  if (snapshot.freezeAuthorityRevoked === false) reasons.push("freeze_authority_active");
+  if (snapshot.suspiciousActivity === true) reasons.push("suspicious_activity_detected");
+  if (finiteNonNegative(snapshot.liquidityUsd) && snapshot.liquidityUsd < thresholds.minimumLiquidityUsd) {
+    reasons.push("liquidity_below_minimum");
+  }
+  if (finiteNonNegative(snapshot.tokenAgeHours) && snapshot.tokenAgeHours < thresholds.minimumTokenAgeHours) {
+    reasons.push("token_age_below_minimum");
+  }
+  if (finiteNonNegative(snapshot.topHoldersPercentage) && snapshot.topHoldersPercentage > thresholds.maximumTopHoldersPercentage) {
+    reasons.push("holder_concentration_above_maximum");
+  }
+  if (finiteNonNegative(snapshot.devHoldingsPercentage) && snapshot.devHoldingsPercentage > thresholds.maximumDevHoldingsPercentage) {
+    reasons.push("developer_holdings_above_maximum");
+  }
+
+  const stale = reasons.includes("security_data_stale");
+  const critical = reasons.some((reason) =>
+    ["mint_authority_active", "freeze_authority_active", "suspicious_activity_detected"].includes(reason)
+  );
+  const elevated = reasons.length > 0;
+
+  return {
+    level: missing.length > 0 || stale ? "UNKNOWN" : critical ? "HIGH" : elevated ? "MEDIUM" : "LOW",
+    reasons: [...(missing.length ? ["missing_security_data:" + missing.join(",")] : []), ...reasons],
+    checkedAt: now,
+    dataComplete: missing.length === 0 && !stale
+  };
+}
+
+export interface TradeProtectionInput {
+  emergencyStop: boolean;
+  autoProtectEnabled: boolean;
+  maximumSlippageBps: number;
+  maximumPriceImpactPercent: number;
+  minimumLiquidityUsd: number;
+  quoteSlippageBps: number;
+  quotePriceImpactPercent: number;
+  observedLiquidityUsd?: number;
+  riskLevel: RiskLevel;
+}
+
+export type ProtectionDecision =
+  | { allowed: true; reasons: string[] }
+  | { allowed: false; reasons: string[] };
+
+export function evaluateTradeProtection(input: TradeProtectionInput): ProtectionDecision {
+  const reasons: string[] = [];
+  if (input.emergencyStop) reasons.push("emergency_stop_engaged");
+
+  if (input.autoProtectEnabled) {
+    if (input.riskLevel === "UNKNOWN") reasons.push("token_risk_unknown");
+    if (input.riskLevel === "HIGH") reasons.push("token_high_risk");
+    if (input.quoteSlippageBps > input.maximumSlippageBps) reasons.push("slippage_limit_exceeded");
+    if (input.quotePriceImpactPercent > input.maximumPriceImpactPercent) reasons.push("price_impact_limit_exceeded");
+    if (!finiteNonNegative(input.observedLiquidityUsd)) reasons.push("liquidity_data_unavailable");
+    else if (input.observedLiquidityUsd < input.minimumLiquidityUsd) reasons.push("liquidity_below_minimum");
+  }
+
+  return reasons.length ? { allowed: false, reasons } : { allowed: true, reasons: [] };
+}
