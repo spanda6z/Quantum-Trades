@@ -68,6 +68,14 @@ export class SolanaRpcClient {
     return result.value;
   }
 
+  async getRecentSignatures(owner: string, limit = 5): Promise<Array<{ signature: string; blockTime: number | null; err: unknown; confirmationStatus: string | null }>> {
+    const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+    return this.call<Array<{ signature: string; blockTime: number | null; err: unknown; confirmationStatus: string | null }>>("getSignaturesForAddress", [
+      owner,
+      { limit: safeLimit, commitment: this.config.commitment ?? "confirmed" }
+    ]);
+  }
+
   async getSignatureStatus(signature: string): Promise<unknown> {
     const result = await this.call<{ value: unknown[] }>("getSignatureStatuses", [
       [signature],

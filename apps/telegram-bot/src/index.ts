@@ -1,13 +1,13 @@
 import Fastify from "fastify";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { Bot } from "grammy";
+import { Bot, InlineKeyboard } from "grammy";
 import { config } from "../../../packages/config/src/index.js";
 import { prisma } from "../../../packages/database/src/index.js";
 import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
-import { backupDoneKeyboard, dashboardText, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletMenu, walletChoiceText } from "./menu.js";
+import { backupDoneKeyboard, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletMenu, walletChoiceText } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
@@ -43,6 +43,96 @@ async function ensureTelegramUser(from: { id: number; username?: string; languag
       username: from.username ?? null
     }
   });
+}
+
+
+
+function encodeBase58(bytes: Uint8Array): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let value = BigInt("0x" + Buffer.from(bytes).toString("hex"));
+  let encoded = "";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    encoded = alphabet[remainder] + encoded;
+    value /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded || "1";
+}
+
+async function createGeneratedWallet(userId: string, label = "Quantum Wallet") {
+  const pair = generateKeyPairSync("ed25519");
+  const privateDer = pair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer;
+  const publicDer = pair.publicKey.export({ format: "der", type: "spki" }) as Buffer;
+  const seed = privateDer.subarray(privateDer.length - 32);
+  const publicBytes = publicDer.subarray(publicDer.length - 32);
+  const secretKey = Buffer.concat([seed, publicBytes]);
+  const publicKey = encodeBase58(publicBytes);
+  const privateKey = encodeBase58(secretKey);
+  const existingCount = await prisma.wallet.count({ where: { userId } });
+  await prisma.wallet.create({
+    data: { userId, label, publicKey, kind: "GENERATED", isDefault: existingCount === 0, network: config.SOLANA_NETWORK }
+  });
+  return { publicKey, privateKey };
+}
+
+async function renderDashboard(userId: string, displayName: string): Promise<string> {
+  const wallet = await prisma.wallet.findFirst({
+    where: { userId, isDefault: true },
+    orderBy: { createdAt: "asc" }
+  }) ?? await prisma.wallet.findFirst({ where: { userId }, orderBy: { createdAt: "asc" } });
+
+  const lines = [
+    "<b>⚡ QUANTUM TRADES</b>",
+    "━━━━━━━━━━━━━━━━━━",
+    "👛 <b>WALLET MANAGEMENT</b>",
+    wallet ? "Wallet: <b>" + escapeHtml(wallet.label) + "</b>" : "Wallet: <b>Not connected</b>",
+    wallet ? "Address: <code>" + wallet.publicKey.slice(0, 6) + "..." + wallet.publicKey.slice(-4) + "</code>" : "Address: —",
+    ""
+  ];
+
+  if (wallet) {
+    try {
+      const [lamports, tokenBalances] = await Promise.all([
+        solana.getBalance(wallet.publicKey),
+        solana.getTokenBalances(wallet.publicKey)
+      ]);
+      const holdings = tokenBalances.filter((token) => BigInt(token.amount) > 0n).length;
+      lines.push(
+        "◎ SOL BALANCE: <b>" + formatUnits(lamports.toString(), 9) + " SOL</b>",
+        "💵 USD VALUE: Not available",
+        "🪙 TOKEN HOLDINGS: " + holdings,
+        "📊 OPEN POSITIONS: Not calculated",
+        "",
+        "━━━━━━━━━━━━━━━━━━",
+        "🔐 <b>WALLET SECURITY</b>",
+        "Status: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Generated key shown once; not stored"),
+        "Network: " + escapeHtml(wallet.network),
+        "Wallet Type: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Non-custodial key export"),
+        "Signing: Disabled"
+      );
+    } catch {
+      lines.push("◎ SOL BALANCE: Temporarily unavailable", "💵 USD VALUE: Not available", "🪙 TOKEN HOLDINGS: Not available", "", "🔐 Wallet data could not be refreshed from Solana RPC.");
+    }
+  } else {
+    lines.push(
+      "◎ SOL BALANCE: —",
+      "💵 USD VALUE: —",
+      "🪙 TOKEN HOLDINGS: —",
+      "📊 OPEN POSITIONS: —",
+      "",
+      "━━━━━━━━━━━━━━━━━━",
+      "🔐 <b>WALLET SECURITY</b>",
+      "Status: No wallet connected",
+      "Network: Solana Mainnet",
+      "Wallet Type: —"
+    );
+  }
+  lines.push("", "Welcome, " + escapeHtml(displayName) + ".", "", "Select a module below.");
+  return lines.join("\n");
 }
 
 const health = Fastify({ logger: false });
@@ -94,7 +184,7 @@ if (bot) {
       });
       return;
     }
-    await ctx.reply(dashboardText(ctx.from.first_name ?? "Trader"), {
+    await ctx.reply(await renderDashboard(user.id, ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
@@ -127,6 +217,23 @@ if (bot) {
     const user = await ensureTelegramUser(ctx.from);
     const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
     const action = parts[0]?.toLowerCase();
+
+    if (action === "generate") {
+      try {
+        const created = await createGeneratedWallet(user.id, parts.slice(1).join(" ") || "Quantum Wallet");
+        const keyMessage = await ctx.reply(
+          "<b>NEW SOLANA WALLET CREATED</b>\nPublic address:\n<code>" + created.publicKey + "</code>\n\n" +
+          "<b>RECOVERY KEY — SHOWN ONCE</b>\n<code>" + created.privateKey + "</code>\n\n" +
+          "<b>Important:</b> Save this key offline. Anyone with it can control the wallet. Quantum Trades does not store it. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
+          { parse_mode: "HTML", protect_content: true }
+        );
+        const chatId = ctx.chat?.id;
+        if (chatId !== undefined) setTimeout(() => { void ctx.api.deleteMessage(chatId, keyMessage.message_id).catch(() => undefined); }, 5 * 60 * 1000);
+      } catch {
+        await ctx.reply("Wallet creation failed. No recovery key was saved. Please try again.");
+      }
+      return;
+    }
 
     if (action === "add") {
       const address = parts[1] ?? "";
@@ -185,6 +292,23 @@ if (bot) {
       ]);
       await ctx.reply("<b>DEFAULT WALLET UPDATED</b>\n" + escapeHtml(wallet.label) +
         " is now your selected default watch-only wallet.", { parse_mode: "HTML" });
+      return;
+    }
+
+    if (action === "rename") {
+      const walletId = parts[1];
+      const label = parts.slice(2).join(" ").trim().slice(0, 32);
+      if (!walletId || !label) {
+        await ctx.reply("Usage: <code>/wallet rename WALLET_ID NEW_LABEL</code>. Find IDs with <code>/wallets</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+      if (!wallet) {
+        await ctx.reply("Wallet not found in your account.");
+        return;
+      }
+      await prisma.wallet.update({ where: { id: wallet.id }, data: { label } });
+      await ctx.reply("<b>WALLET RENAMED</b>\n" + escapeHtml(label), { parse_mode: "HTML" });
       return;
     }
 
@@ -1080,40 +1204,7 @@ if (bot) {
     const user = await ensureTelegramUser(ctx.from);
     await ctx.answerCallbackQuery({ text: "Generating your Solana wallet…" });
     try {
-      const pair = generateKeyPairSync("ed25519");
-      const privateDer = pair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer;
-      const publicDer = pair.publicKey.export({ format: "der", type: "spki" }) as Buffer;
-      const seed = privateDer.subarray(privateDer.length - 32);
-      const publicBytes = publicDer.subarray(publicDer.length - 32);
-      const secretKey = Buffer.concat([seed, publicBytes]);
-      const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-      const encodeBase58 = (bytes: Uint8Array): string => {
-        let value = BigInt("0x" + Buffer.from(bytes).toString("hex"));
-        let encoded = "";
-        while (value > 0n) {
-          const remainder = Number(value % 58n);
-          encoded = alphabet[remainder] + encoded;
-          value /= 58n;
-        }
-        for (const byte of bytes) {
-          if (byte !== 0) break;
-          encoded = "1" + encoded;
-        }
-        return encoded || "1";
-      };
-      const publicKey = encodeBase58(publicBytes);
-      const privateKey = encodeBase58(secretKey);
-      const existingCount = await prisma.wallet.count({ where: { userId: user.id } });
-      await prisma.wallet.create({
-        data: {
-          userId: user.id,
-          label: "Quantum Wallet",
-          publicKey,
-          kind: "GENERATED",
-          isDefault: existingCount === 0,
-          network: config.SOLANA_NETWORK
-        }
-      });
+      const { publicKey, privateKey } = await createGeneratedWallet(user.id, "Quantum Wallet");
       await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
       const keyMessage = await ctx.reply(
         "<b>NEW SOLANA WALLET CREATED</b>\n" +
@@ -1135,9 +1226,11 @@ if (bot) {
   });
 
   bot.callbackQuery("onboard:backup_done", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
     await ctx.answerCallbackQuery({ text: "Wallet setup complete." });
     await ctx.editMessageText("<b>Recovery key acknowledgement received.</b> Your key message will be deleted automatically.", { parse_mode: "HTML" });
-    await ctx.reply(dashboardText(ctx.from?.first_name ?? "Trader"), {
+    await ctx.reply(await renderDashboard(user.id, ctx.from?.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
@@ -1159,13 +1252,30 @@ if (bot) {
     const user = await ensureTelegramUser(ctx.from);
     await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
     await ctx.answerCallbackQuery();
-    await ctx.editMessageText(dashboardText(ctx.from.first_name ?? "Trader"), {
+    await ctx.editMessageText(await renderDashboard(user.id, ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
   });
 
-  bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
+    bot.callbackQuery(/^wallet:select:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const walletId = ctx.match[1] ?? "";
+    const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+    await ctx.answerCallbackQuery();
+    if (!wallet) {
+      await ctx.editMessageText("Wallet not found in your account.", { reply_markup: walletMenu });
+      return;
+    }
+    await prisma.$transaction([
+      prisma.wallet.updateMany({ where: { userId: user.id, isDefault: true }, data: { isDefault: false } }),
+      prisma.wallet.update({ where: { id: wallet.id }, data: { isDefault: true } })
+    ]);
+    await ctx.editMessageText("<b>DEFAULT WALLET UPDATED</b>\n" + escapeHtml(wallet.label) + " is now selected.", { parse_mode: "HTML", reply_markup: walletMenu });
+  });
+
+bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
     const action = ctx.match[1] ?? "";
     await ctx.answerCallbackQuery();
     if (!ctx.from) return;
@@ -1173,27 +1283,71 @@ if (bot) {
     const wallet = await prisma.wallet.findFirst({ where: { userId: user.id, isDefault: true } }) ??
       await prisma.wallet.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
     if (action === "generate") {
-      await ctx.editMessageText("<b>GENERATE NEW WALLET</b>\nUse the secure wallet creation flow through <code>/start</code>. A recovery key is displayed once and is not stored by the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
+      try {
+        const created = await createGeneratedWallet(user.id);
+        await ctx.editMessageText("<b>NEW WALLET CREATED</b>\nAddress: <code>" + created.publicKey + "</code>\nThe one-time recovery key has been sent in a separate protected message.", { parse_mode: "HTML", reply_markup: walletMenu });
+        const keyMessage = await ctx.reply(
+          "<b>RECOVERY KEY — SHOWN ONCE</b>\n<code>" + created.privateKey + "</code>\n\nSave this key offline. Anyone with it can control the wallet. It is not stored by Quantum Trades. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
+          { parse_mode: "HTML", protect_content: true }
+        );
+        const chatId = ctx.chat?.id;
+        if (chatId !== undefined) setTimeout(() => { void ctx.api.deleteMessage(chatId, keyMessage.message_id).catch(() => undefined); }, 5 * 60 * 1000);
+      } catch {
+        await ctx.editMessageText("Wallet creation failed. No recovery key was saved. Please try again.", { reply_markup: walletMenu });
+      }
     } else if (action === "import") {
       await ctx.editMessageText("<b>IMPORT WALLET</b>\nPrivate-key import is not enabled. Link a public address in watch-only mode with <code>/wallet add ADDRESS [LABEL]</code>. Never send a seed phrase or private key to the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
     } else if (action === "switch") {
-      await ctx.editMessageText("<b>SWITCH WALLET</b>\nView wallet IDs with <code>/wallets</code>, then set the default with <code>/wallet default WALLET_ID</code>.", { parse_mode: "HTML", reply_markup: walletMenu });
+      const wallets = await prisma.wallet.findMany({ where: { userId: user.id }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
+      if (wallets.length === 0) {
+        await ctx.editMessageText("No wallets are linked yet.", { reply_markup: walletMenu });
+        return;
+      }
+      const keyboard = new InlineKeyboard();
+      for (const item of wallets) keyboard.text((item.isDefault ? "✓ " : "") + item.label, "wallet:select:" + item.id).row();
+      keyboard.text("⬅ BACK", "menu:wallets");
+      await ctx.editMessageText("<b>SWITCH WALLET</b>\nChoose the wallet to make active.", { parse_mode: "HTML", reply_markup: keyboard });
     } else if (!wallet) {
       await ctx.editMessageText("No wallet is linked yet. Create one with /start or link a public address with /wallet add.", { reply_markup: walletMenu });
+    } else if (action === "transactions") {
+      try {
+        const recent = await solana.getRecentSignatures(wallet.publicKey, 5);
+        const lines = recent.map((item, index) => {
+          const date = item.blockTime ? new Date(item.blockTime * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "Time unavailable";
+          const status = item.err ? "Failed" : item.confirmationStatus ?? "Unknown";
+          return `${index + 1}. <a href="https://explorer.solana.com/tx/${item.signature}?cluster=${encodeURIComponent(config.SOLANA_NETWORK)}">${item.signature.slice(0, 8)}…${item.signature.slice(-8)}</a> · ${escapeHtml(status)}\n${date}`;
+        });
+        const message = lines.length ? "<b>RECENT TRANSACTIONS</b>\n" + lines.join("\n\n") : "<b>RECENT TRANSACTIONS</b>\nNo recent transactions found for this wallet.";
+        await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu });
+      } catch {
+        await ctx.editMessageText("Transaction history is temporarily unavailable from the Solana RPC.", { reply_markup: walletMenu });
+      }
     } else if (["balances", "receive", "copy", "security"].includes(action)) {
       const lamports = await solana.getBalance(wallet.publicKey);
       const tokens = await solana.getTokenBalances(wallet.publicKey);
       const positiveTokens = tokens.filter((t) => BigInt(t.amount) > 0n);
       let message = "";
-      if (action === "balances") message = "<b>WALLET BALANCES</b>\nSOL: <code>" + (Number(lamports) / 1e9).toFixed(6) + "</code>\nSPL token mints: <code>" + positiveTokens.length + "</code>\nUse <code>/positions</code> for token details.";
+      if (action === "balances") {
+        const tokenLines = positiveTokens.slice(0, 5).map((token) =>
+          "<code>" + token.mint.slice(0, 6) + "…" + token.mint.slice(-4) + "</code> · " +
+          formatUnits(token.amount, token.decimals)
+        );
+        message = [
+          "<b>WALLET BALANCES</b>",
+          "SOL: <code>" + formatUnits(lamports.toString(), 9) + "</code>",
+          "SPL token mints: <code>" + positiveTokens.length + "</code>",
+          ...(tokenLines.length ? tokenLines : ["No SPL token balances."]),
+          ...(positiveTokens.length > 5 ? ["Showing first 5 mints."] : [])
+        ].join("\n");
+      }
       if (action === "receive" || action === "copy") message = "<b>RECEIVE / WALLET ADDRESS</b>\n<code>" + wallet.publicKey + "</code>\nSend only assets on Solana to this address.";
       if (action === "security") message = "<b>WALLET SECURITY</b>\nType: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Generated; recovery key not stored") + "\nNetwork: " + wallet.network + "\nSigning: Disabled.";
       await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu });
     } else {
       const actions: Record<string,string> = {
         send: "SOL transfers are not enabled; no transaction can be submitted.",
-        transactions: "On-chain transaction history is not integrated. Recorded swaps can be reviewed with /analytics.",
-        rename: "Wallet rename is not implemented yet.",
+        
+        rename: "Rename with <code>/wallet rename WALLET_ID NEW_LABEL</code>. Find the ID with <code>/wallets</code>.",
         remove: "Use /wallets to find the wallet ID, then /wallet remove WALLET_ID. Assets are not moved."
       };
       await ctx.editMessageText("<b>WALLET MANAGEMENT</b>\n" + (actions[action] ?? "This action is unavailable."), { parse_mode: "HTML", reply_markup: walletMenu });
@@ -1212,11 +1366,11 @@ if (bot) {
         prisma.copyStrategy.updateMany({ where: { userId: user.id, status: "ACTIVE" }, data: { status: "PAUSED" } }),
         prisma.tradingOrder.updateMany({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } }, data: { status: "CANCELLED" } })
       ]);
-      await ctx.editMessageText("<b>⛔ EMERGENCY STOP ENGAGED</b>\\nStrategy records paused and pending order definitions cancelled.\\n\\n<i>No live execution worker is currently enabled. This cannot reverse a transaction already submitted on-chain.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      await ctx.editMessageText("<b>⛔ EMERGENCY STOP ENGAGED</b>\nStrategy records paused and pending order definitions cancelled.\n\n<i>No live execution worker is currently enabled. This cannot reverse a transaction already submitted on-chain.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     if (action === "auto" || action === "settings") {
-      await ctx.editMessageText("<b>AUTO-PROTECT SETTINGS</b>\\nConfigure the preference with <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>.\\n\\n<i>This stores a preference only; no automated protection worker is running.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      await ctx.editMessageText("<b>AUTO-PROTECT SETTINGS</b>\nConfigure the preference with <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>.\n\n<i>This stores a preference only; no automated protection worker is running.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     const details: Record<string,string> = {
@@ -1230,14 +1384,16 @@ if (bot) {
       alerts: "Alert History is empty because Guardian alert collection has not been implemented.",
       report: "Risk Report: live risk scoring and historical alert aggregation are not implemented yet."
     };
-    await ctx.api.sendMessage(ctx.chat!.id, "<b>QUANTUM GUARDIAN</b>\n" + (details[action] ?? "This Guardian category is not available yet."), { parse_mode: "HTML", reply_markup: guardianKeyboard });
+    await ctx.editMessageText( "<b>QUANTUM GUARDIAN</b>\n" + (details[action] ?? "This Guardian category is not available yet."), { parse_mode: "HTML", reply_markup: guardianKeyboard });
   });
 
   bot.callbackQuery(/^menu:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
     const key = ctx.match[1] ?? "";
     if (key === "home") {
       await ctx.answerCallbackQuery();
-      await ctx.editMessageText(dashboardText(ctx.from?.first_name ?? "Trader"), { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText(await renderDashboard(user.id, ctx.from?.first_name ?? "Trader"), { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     const label = moduleLabels[key];
@@ -1251,23 +1407,23 @@ if (bot) {
       return;
     }
     if (key === "dca") {
-      await ctx.reply("<b>DCA ENGINE</b>\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\n\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>DCA ENGINE</b>\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\n\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "copy") {
-      await ctx.reply("<b>COPY TRADING</b>\nTrack a source wallet with <code>/track add WALLET_ADDRESS</code>.\nCreate and manage a draft with <code>/copy help</code>.\n\nCopy execution is disabled; no trades are mirrored.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>COPY TRADING</b>\nTrack a source wallet with <code>/track add WALLET_ADDRESS</code>.\nCreate and manage a draft with <code>/copy help</code>.\n\nCopy execution is disabled; no trades are mirrored.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "signals") {
-      await ctx.reply("<b>SIGNAL WALLETS</b>\nAdd, list, and remove tracked wallets with <code>/track help</code>.\n\nMonitoring is read-only. No automatic copying is enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>SIGNAL WALLETS</b>\nAdd, list, and remove tracked wallets with <code>/track help</code>.\n\nMonitoring is read-only. No automatic copying is enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "orders") {
-      await ctx.reply("<b>ACTIVE ORDERS</b>\nCreate, list, and cancel saved limit-order definitions with <code>/order help</code>.\n\nPrice monitoring and transaction execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>ACTIVE ORDERS</b>\nCreate, list, and cancel saved limit-order definitions with <code>/order help</code>.\n\nPrice monitoring and transaction execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "settings") {
-      await ctx.reply("<b>SETTINGS</b>\nView and update trading preferences with <code>/settings</code>.\n\nThese preferences do not enable execution.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>SETTINGS</b>\nView and update trading preferences with <code>/settings</code>.\n\nThese preferences do not enable execution.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "guardian") {
@@ -1300,30 +1456,30 @@ if (bot) {
       return;
     }
     if (key === "referrals") {
-      await ctx.reply("Use <code>/referrals</code> to get your invite link and view attributed accounts. Commission payouts are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("Use <code>/referrals</code> to get your invite link and view attributed accounts. Commission payouts are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "analytics") {
-      await ctx.reply("Use <code>/analytics</code> for your wallet, strategy, order, and swap-ledger activity summary. P&amp;L and ROI are not available until execution and cost-basis accounting are implemented.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("Use <code>/analytics</code> for your wallet, strategy, order, and swap-ledger activity summary. P&amp;L and ROI are not available until execution and cost-basis accounting are implemented.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "help") {
-      await ctx.reply("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code> · <code>/wallet default WALLET_ID</code> · <code>/wallet remove WALLET_ID</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code> · <code>/wallet default WALLET_ID</code> · <code>/wallet rename WALLET_ID LABEL</code> · <code>/wallet remove WALLET_ID</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
-      await ctx.reply("<b>POSITIONS</b>\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\n\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>POSITIONS</b>\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\n\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "scanner") {
-      await ctx.reply("<b>TOKEN SCANNER</b>\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\n\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>TOKEN SCANNER</b>\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\n\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "trade") {
-      await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
-    await ctx.reply(
+    await ctx.editMessageText(
       `<b>QUANTUM TRADES</b>\n━━━━━━━━━━━━━━━━━━\n<b>${label.toUpperCase()}</b>\n\nThis module is being initialized. Live trading and automated signing are disabled.`,
       { parse_mode: "HTML", reply_markup: mainMenu }
     );
