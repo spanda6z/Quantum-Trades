@@ -1309,6 +1309,19 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
       await ctx.editMessageText("<b>SWITCH WALLET</b>\nChoose the wallet to make active.", { parse_mode: "HTML", reply_markup: keyboard });
     } else if (!wallet) {
       await ctx.editMessageText("No wallet is linked yet. Create one with /start or link a public address with /wallet add.", { reply_markup: walletMenu });
+    } else if (action === "transactions") {
+      try {
+        const recent = await solana.getRecentSignatures(wallet.publicKey, 5);
+        const lines = recent.map((item, index) => {
+          const date = item.blockTime ? new Date(item.blockTime * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "Time unavailable";
+          const status = item.err ? "Failed" : item.confirmationStatus ?? "Unknown";
+          return (index + 1) + ". <a href="https://explorer.solana.com/tx/" + item.signature + "?cluster=" + config.SOLANA_NETWORK + "">" + item.signature.slice(0, 8) + "…" + item.signature.slice(-8) + "</a> · " + escapeHtml(status) + "\\n" + date;
+        });
+        const message = lines.length ? "<b>RECENT TRANSACTIONS</b>\\n" + lines.join("\\n\\n") : "<b>RECENT TRANSACTIONS</b>\\nNo recent transactions found for this wallet.";
+        await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu, link_preview_options: { is_disabled: true } });
+      } catch {
+        await ctx.editMessageText("Transaction history is temporarily unavailable from the Solana RPC.", { reply_markup: walletMenu });
+      }
     } else if (["balances", "receive", "copy", "security"].includes(action)) {
       const lamports = await solana.getBalance(wallet.publicKey);
       const tokens = await solana.getTokenBalances(wallet.publicKey);
@@ -1321,7 +1334,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
     } else {
       const actions: Record<string,string> = {
         send: "SOL transfers are not enabled; no transaction can be submitted.",
-        transactions: "On-chain transaction history is not integrated. Recorded swaps can be reviewed with /analytics.",
+        
         rename: "Rename with <code>/wallet rename WALLET_ID NEW_LABEL</code>. Find the ID with <code>/wallets</code>.",
         remove: "Use /wallets to find the wallet ID, then /wallet remove WALLET_ID. Assets are not moved."
       };
