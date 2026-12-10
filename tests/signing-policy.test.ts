@@ -30,7 +30,7 @@ test("blocks daily-limit, mint and program violations", () => {
   assert.deepEqual(evaluateSigningIntent(grant, { ...intent, amountLamports: 601n }), {
     allowed: false, reason: "per_trade_limit_exceeded"
   });
-  assert.deepEqual(evaluateSigningIntent(grant, { ...intent, amountLamports: 500n }), {
+  assert.deepEqual(evaluateSigningIntent({ ...grant, alreadySpentTodayLamports: 600n }, { ...intent, amountLamports: 500n }), {
     allowed: false, reason: "daily_limit_exceeded"
   });
   assert.deepEqual(evaluateSigningIntent(grant, { ...intent, inputMint: "mint-b" }), {
