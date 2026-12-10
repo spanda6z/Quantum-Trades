@@ -1,14 +1,13 @@
 import { InlineKeyboard } from "grammy";
 
 export const mainMenu = new InlineKeyboard()
-  .text("▣ Wallets", "menu:wallets").row()
-  .text("⇄ Trade", "menu:trade").row()
-  .text("DCA Engine", "menu:dca").text("Copy Trading", "menu:copy").row()
-  .text("Signal Wallets", "menu:signals").text("Active Orders", "menu:orders").row()
-  .text("Positions", "menu:positions").text("Token Scanner", "menu:scanner").row()
-  .text("Analytics", "menu:analytics").text("Quantum Guardian", "menu:guardian").row()
-  .text("Referrals", "menu:referrals").text("Settings", "menu:settings").row()
-  .text("Help & Support", "menu:help");
+  .text("👛 WALLETS", "menu:wallets").text("⇄ TRADE", "menu:trade").row()
+  .text("DCA ENGINE", "menu:dca").text("COPY TRADING", "menu:copy").row()
+  .text("SIGNAL WALLETS", "menu:signals").text("ACTIVE ORDERS", "menu:orders").row()
+  .text("POSITIONS", "menu:positions").text("TOKEN SCANNER", "menu:scanner").row()
+  .text("ANALYTICS", "menu:analytics").text("QUANTUM GUARDIAN", "menu:guardian").row()
+  .text("REFERRALS", "menu:referrals").text("SETTINGS", "menu:settings").row()
+  .text("HELP & SUPPORT", "menu:help");
 
 export const languageKeyboard = new InlineKeyboard()
   .text("English", "onboard:lang:en").text("Français", "onboard:lang:fr").row()
@@ -22,6 +21,16 @@ export const walletChoiceKeyboard = new InlineKeyboard()
 
 export const backupDoneKeyboard = new InlineKeyboard()
   .text("I've saved my recovery key", "onboard:backup_done");
+
+export const walletMenu = new InlineKeyboard()
+  .text("＋ GENERATE NEW WALLET", "wallet:generate").row()
+  .text("📥 IMPORT WALLET", "wallet:import").text("🔄 SWITCH WALLET", "wallet:switch").row()
+  .text("💰 WALLET BALANCES", "wallet:balances").row()
+  .text("📤 SEND SOL", "wallet:send").text("📥 RECEIVE", "wallet:receive").row()
+  .text("📋 COPY ADDRESS", "wallet:copy").text("📜 TRANSACTIONS", "wallet:transactions").row()
+  .text("🔐 SECURITY & BACKUP", "wallet:security").row()
+  .text("✏️ RENAME WALLET", "wallet:rename").text("🗑 REMOVE WALLET", "wallet:remove").row()
+  .text("⬅ MAIN MENU", "menu:home");
 
 export const guardianKeyboard = new InlineKeyboard()
   .text("🛡 GUARDIAN DASHBOARD", "guardian:dashboard").row()
