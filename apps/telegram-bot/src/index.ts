@@ -7,6 +7,7 @@ import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
+import { assessTokenRisk } from "../../../packages/guardian/src/policy.js";
 import { backupDoneKeyboard, dashboardText, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletMenu, walletChoiceText } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
@@ -834,7 +835,31 @@ if (bot) {
         `$${value.toPrecision(4)}`;
       const percent = (value: number | undefined) => value === undefined ? "n/a" : `${value.toFixed(2)}%`;
       const audit = token.audit;
+      const assessment = assessTokenRisk({
+        mintAuthorityRevoked: audit?.mintAuthority === undefined ? undefined : audit.mintAuthority === null,
+        freezeAuthorityRevoked: audit?.freezeAuthority === undefined ? undefined : audit.freezeAuthority === null,
+        liquidityUsd: token.liquidity,
+        // Token creation age is not supplied by this provider response.
+        tokenAgeHours: undefined,
+        topHoldersPercentage: audit?.topHoldersPercentage,
+        devHoldingsPercentage: audit?.devBalancePercentage,
+        suspiciousActivity: audit?.isSus,
+        observedAt: new Date()
+      }, {
+        minimumLiquidityUsd: 10_000,
+        minimumTokenAgeHours: 24,
+        maximumTopHoldersPercentage: 50,
+        maximumDevHoldingsPercentage: 20,
+        maximumDataAgeMs: 60_000
+      });
+      const riskLabel = assessment.level === "LOW" ? "LOW" :
+        assessment.level === "MEDIUM" ? "ELEVATED" :
+        assessment.level === "HIGH" ? "HIGH" : "UNKNOWN";
+      const riskReasons = assessment.reasons.length
+        ? assessment.reasons.map((reason) => reason.replace(/_/g, " ")).join(", ")
+        : "No configured threshold was exceeded";
       const riskLines = [
+        `Guardian risk: <b>${riskLabel}</b> — ${escapeHtml(riskReasons)}`,
         audit?.mintAuthority !== undefined ? `Mint authority: <code>${audit.mintAuthority === null ? "revoked" : "active"}</code>` : "Mint authority: n/a",
         audit?.freezeAuthority !== undefined ? `Freeze authority: <code>${audit.freezeAuthority === null ? "revoked" : "active"}</code>` : "Freeze authority: n/a",
         audit?.topHoldersPercentage !== undefined ? `Top holders: <code>${percent(audit.topHoldersPercentage)}</code>` : "Top holders: n/a",
