@@ -117,6 +117,7 @@ export function evaluateTradeProtection(input: TradeProtectionInput): Protection
   if (input.autoProtectEnabled) {
     if (input.riskLevel === "UNKNOWN") reasons.push("token_risk_unknown");
     if (input.riskLevel === "HIGH") reasons.push("token_high_risk");
+    if (input.riskLevel === "MEDIUM") reasons.push("token_elevated_risk");
     if (!finiteNonNegative(input.maximumSlippageBps) || !finiteNonNegative(input.quoteSlippageBps)) {
       reasons.push("slippage_data_invalid");
     } else if (input.quoteSlippageBps > input.maximumSlippageBps) reasons.push("slippage_limit_exceeded");
