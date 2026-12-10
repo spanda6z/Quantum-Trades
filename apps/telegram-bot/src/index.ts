@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { Bot } from "grammy";
+import { Bot, InlineKeyboard } from "grammy";
 import { config } from "../../../packages/config/src/index.js";
 import { prisma } from "../../../packages/database/src/index.js";
 import { JupiterClient } from "../../../packages/jupiter/src/client.js";
@@ -1272,7 +1272,24 @@ if (bot) {
     });
   });
 
-  bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
+    bot.callbackQuery(/^wallet:select:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
+    const walletId = ctx.match[1] ?? "";
+    const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+    await ctx.answerCallbackQuery();
+    if (!wallet) {
+      await ctx.editMessageText("Wallet not found in your account.", { reply_markup: walletMenu });
+      return;
+    }
+    await prisma.$transaction([
+      prisma.wallet.updateMany({ where: { userId: user.id, isDefault: true }, data: { isDefault: false } }),
+      prisma.wallet.update({ where: { id: wallet.id }, data: { isDefault: true } })
+    ]);
+    await ctx.editMessageText("<b>DEFAULT WALLET UPDATED</b>\\n" + escapeHtml(wallet.label) + " is now selected.", { parse_mode: "HTML", reply_markup: walletMenu });
+  });
+
+bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
     const action = ctx.match[1] ?? "";
     await ctx.answerCallbackQuery();
     if (!ctx.from) return;
@@ -1295,7 +1312,15 @@ if (bot) {
     } else if (action === "import") {
       await ctx.editMessageText("<b>IMPORT WALLET</b>\nPrivate-key import is not enabled. Link a public address in watch-only mode with <code>/wallet add ADDRESS [LABEL]</code>. Never send a seed phrase or private key to the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
     } else if (action === "switch") {
-      await ctx.editMessageText("<b>SWITCH WALLET</b>\nView wallet IDs with <code>/wallets</code>, then set the default with <code>/wallet default WALLET_ID</code>.", { parse_mode: "HTML", reply_markup: walletMenu });
+      const wallets = await prisma.wallet.findMany({ where: { userId: user.id }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
+      if (wallets.length === 0) {
+        await ctx.editMessageText("No wallets are linked yet.", { reply_markup: walletMenu });
+        return;
+      }
+      const keyboard = new InlineKeyboard();
+      for (const item of wallets) keyboard.text((item.isDefault ? "✓ " : "") + item.label, "wallet:select:" + item.id).row();
+      keyboard.text("⬅ BACK", "menu:wallets");
+      await ctx.editMessageText("<b>SWITCH WALLET</b>\\nChoose the wallet to make active.", { parse_mode: "HTML", reply_markup: keyboard });
     } else if (!wallet) {
       await ctx.editMessageText("No wallet is linked yet. Create one with /start or link a public address with /wallet add.", { reply_markup: walletMenu });
     } else if (["balances", "receive", "copy", "security"].includes(action)) {
