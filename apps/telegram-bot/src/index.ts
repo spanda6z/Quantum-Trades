@@ -46,7 +46,39 @@ async function ensureTelegramUser(from: { id: number; username?: string; languag
 }
 
 
-async function renderDashboard(userId: string, displayName: string): Promise<string> {
+
+function encodeBase58(bytes: Uint8Array): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let value = BigInt("0x" + Buffer.from(bytes).toString("hex"));
+  let encoded = "";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    encoded = alphabet[remainder] + encoded;
+    value /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded || "1";
+}
+
+async function createGeneratedWallet(userId: string, label = "Quantum Wallet") {
+  const pair = generateKeyPairSync("ed25519");
+  const privateDer = pair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer;
+  const publicDer = pair.publicKey.export({ format: "der", type: "spki" }) as Buffer;
+  const seed = privateDer.subarray(privateDer.length - 32);
+  const publicBytes = publicDer.subarray(publicDer.length - 32);
+  const secretKey = Buffer.concat([seed, publicBytes]);
+  const publicKey = encodeBase58(publicBytes);
+  const privateKey = encodeBase58(secretKey);
+  const existingCount = await prisma.wallet.count({ where: { userId } });
+  await prisma.wallet.create({
+    data: { userId, label, publicKey, kind: "GENERATED", isDefault: existingCount === 0, network: config.SOLANA_NETWORK }
+  });
+  return { publicKey, privateKey };
+}
+\nasync function renderDashboard(userId: string, displayName: string): Promise<string> {
   const wallet = await prisma.wallet.findFirst({
     where: { userId, isDefault: true },
     orderBy: { createdAt: "asc" }
@@ -183,6 +215,23 @@ if (bot) {
     const user = await ensureTelegramUser(ctx.from);
     const parts = ctx.message?.text?.trim().split(/\s+/).slice(1) ?? [];
     const action = parts[0]?.toLowerCase();
+
+    if (action === "generate") {
+      try {
+        const created = await createGeneratedWallet(user.id, parts.slice(1).join(" ") || "Quantum Wallet");
+        const keyMessage = await ctx.reply(
+          "<b>NEW SOLANA WALLET CREATED</b>\\nPublic address:\\n<code>" + created.publicKey + "</code>\\n\\n" +
+          "<b>RECOVERY KEY — SHOWN ONCE</b>\\n<code>" + created.privateKey + "</code>\\n\\n" +
+          "<b>Important:</b> Save this key offline. Anyone with it can control the wallet. Quantum Trades does not store it. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
+          { parse_mode: "HTML", protect_content: true }
+        );
+        const chatId = ctx.chat?.id;
+        if (chatId !== undefined) setTimeout(() => { void ctx.api.deleteMessage(chatId, keyMessage.message_id).catch(() => undefined); }, 5 * 60 * 1000);
+      } catch {
+        await ctx.reply("Wallet creation failed. No recovery key was saved. Please try again.");
+      }
+      return;
+    }
 
     if (action === "add") {
       const address = parts[1] ?? "";
@@ -1231,7 +1280,7 @@ if (bot) {
     const wallet = await prisma.wallet.findFirst({ where: { userId: user.id, isDefault: true } }) ??
       await prisma.wallet.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
     if (action === "generate") {
-      await ctx.editMessageText("<b>GENERATE NEW WALLET</b>\nUse the secure wallet creation flow through <code>/start</code>. A recovery key is displayed once and is not stored by the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
+      await ctx.editMessageText("<b>GENERATE NEW WALLET</b>\nUse <code>/wallet generate [LABEL]</code> to create a wallet. The recovery key is shown once, is not stored, and the message is deleted after five minutes on a best-effort basis.", { parse_mode: "HTML", reply_markup: walletMenu });
     } else if (action === "import") {
       await ctx.editMessageText("<b>IMPORT WALLET</b>\nPrivate-key import is not enabled. Link a public address in watch-only mode with <code>/wallet add ADDRESS [LABEL]</code>. Never send a seed phrase or private key to the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
     } else if (action === "switch") {
