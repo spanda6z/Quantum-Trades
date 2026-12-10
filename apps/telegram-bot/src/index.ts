@@ -1170,11 +1170,18 @@ if (bot) {
     await ctx.answerCallbackQuery();
     if (!ctx.from) return;
     if (action === "stop") {
-      await ctx.api.sendMessage(ctx.chat!.id, "Emergency stop: use <code>/guardian stop</code> to engage the account stop flag. It pauses saved strategies and cancels pending order definitions; it cannot reverse submitted on-chain transactions.", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      const user = await ensureTelegramUser(ctx.from);
+      await prisma.$transaction([
+        prisma.userSetting.upsert({ where: { userId: user.id }, create: { userId: user.id, emergencyStop: true }, update: { emergencyStop: true } }),
+        prisma.dcaStrategy.updateMany({ where: { userId: user.id, status: "ACTIVE" }, data: { status: "PAUSED", nextRunAt: null } }),
+        prisma.copyStrategy.updateMany({ where: { userId: user.id, status: "ACTIVE" }, data: { status: "PAUSED" } }),
+        prisma.tradingOrder.updateMany({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } }, data: { status: "CANCELLED" } })
+      ]);
+      await ctx.editMessageText("<b>⛔ EMERGENCY STOP ENGAGED</b>\\nStrategy records paused and pending order definitions cancelled.\\n\\n<i>No live execution worker is currently enabled. This cannot reverse a transaction already submitted on-chain.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     if (action === "auto" || action === "settings") {
-      await ctx.api.sendMessage(ctx.chat!.id, "Auto-Protect preference: use <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>. This stores a preference only; no automated protection worker is running.", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      await ctx.editMessageText("<b>AUTO-PROTECT SETTINGS</b>\\nConfigure the preference with <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>.\\n\\n<i>This stores a preference only; no automated protection worker is running.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     const details: Record<string,string> = {
@@ -1249,7 +1256,7 @@ if (bot) {
         "<i>Risk checks are informational, not guarantees. Automated monitoring and transaction execution are not enabled.</i>", "",
         "Select a protection category."
       ].join("\n");
-      await ctx.reply(screen, { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      await ctx.editMessageText(screen, { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     if (key === "referrals") {
