@@ -131,7 +131,7 @@ async function createGeneratedWallet(userId: string, label = "Quantum Wallet") {
     );
   }
   lines.push("", "Welcome, " + escapeHtml(displayName) + ".", "", "Select a module below.");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 \nconst health = Fastify({ logger: false });
 let databaseReady = false;
@@ -220,8 +220,8 @@ if (bot) {
       try {
         const created = await createGeneratedWallet(user.id, parts.slice(1).join(" ") || "Quantum Wallet");
         const keyMessage = await ctx.reply(
-          "<b>NEW SOLANA WALLET CREATED</b>\\nPublic address:\\n<code>" + created.publicKey + "</code>\\n\\n" +
-          "<b>RECOVERY KEY — SHOWN ONCE</b>\\n<code>" + created.privateKey + "</code>\\n\\n" +
+          "<b>NEW SOLANA WALLET CREATED</b>\nPublic address:\n<code>" + created.publicKey + "</code>\n\n" +
+          "<b>RECOVERY KEY — SHOWN ONCE</b>\n<code>" + created.privateKey + "</code>\n\n" +
           "<b>Important:</b> Save this key offline. Anyone with it can control the wallet. Quantum Trades does not store it. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
           { parse_mode: "HTML", protect_content: true }
         );
@@ -1286,7 +1286,7 @@ if (bot) {
       prisma.wallet.updateMany({ where: { userId: user.id, isDefault: true }, data: { isDefault: false } }),
       prisma.wallet.update({ where: { id: wallet.id }, data: { isDefault: true } })
     ]);
-    await ctx.editMessageText("<b>DEFAULT WALLET UPDATED</b>\\n" + escapeHtml(wallet.label) + " is now selected.", { parse_mode: "HTML", reply_markup: walletMenu });
+    await ctx.editMessageText("<b>DEFAULT WALLET UPDATED</b>\n" + escapeHtml(wallet.label) + " is now selected.", { parse_mode: "HTML", reply_markup: walletMenu });
   });
 
 bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
@@ -1299,9 +1299,9 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
     if (action === "generate") {
       try {
         const created = await createGeneratedWallet(user.id);
-        await ctx.editMessageText("<b>NEW WALLET CREATED</b>\\nAddress: <code>" + created.publicKey + "</code>\\nThe one-time recovery key has been sent in a separate protected message.", { parse_mode: "HTML", reply_markup: walletMenu });
+        await ctx.editMessageText("<b>NEW WALLET CREATED</b>\nAddress: <code>" + created.publicKey + "</code>\nThe one-time recovery key has been sent in a separate protected message.", { parse_mode: "HTML", reply_markup: walletMenu });
         const keyMessage = await ctx.reply(
-          "<b>RECOVERY KEY — SHOWN ONCE</b>\\n<code>" + created.privateKey + "</code>\\n\\nSave this key offline. Anyone with it can control the wallet. It is not stored by Quantum Trades. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
+          "<b>RECOVERY KEY — SHOWN ONCE</b>\n<code>" + created.privateKey + "</code>\n\nSave this key offline. Anyone with it can control the wallet. It is not stored by Quantum Trades. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
           { parse_mode: "HTML", protect_content: true }
         );
         const chatId = ctx.chat?.id;
@@ -1320,7 +1320,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
       const keyboard = new InlineKeyboard();
       for (const item of wallets) keyboard.text((item.isDefault ? "✓ " : "") + item.label, "wallet:select:" + item.id).row();
       keyboard.text("⬅ BACK", "menu:wallets");
-      await ctx.editMessageText("<b>SWITCH WALLET</b>\\nChoose the wallet to make active.", { parse_mode: "HTML", reply_markup: keyboard });
+      await ctx.editMessageText("<b>SWITCH WALLET</b>\nChoose the wallet to make active.", { parse_mode: "HTML", reply_markup: keyboard });
     } else if (!wallet) {
       await ctx.editMessageText("No wallet is linked yet. Create one with /start or link a public address with /wallet add.", { reply_markup: walletMenu });
     } else if (["balances", "receive", "copy", "security"].includes(action)) {
@@ -1355,11 +1355,11 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
         prisma.copyStrategy.updateMany({ where: { userId: user.id, status: "ACTIVE" }, data: { status: "PAUSED" } }),
         prisma.tradingOrder.updateMany({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } }, data: { status: "CANCELLED" } })
       ]);
-      await ctx.editMessageText("<b>⛔ EMERGENCY STOP ENGAGED</b>\\nStrategy records paused and pending order definitions cancelled.\\n\\n<i>No live execution worker is currently enabled. This cannot reverse a transaction already submitted on-chain.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      await ctx.editMessageText("<b>⛔ EMERGENCY STOP ENGAGED</b>\nStrategy records paused and pending order definitions cancelled.\n\n<i>No live execution worker is currently enabled. This cannot reverse a transaction already submitted on-chain.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     if (action === "auto" || action === "settings") {
-      await ctx.editMessageText("<b>AUTO-PROTECT SETTINGS</b>\\nConfigure the preference with <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>.\\n\\n<i>This stores a preference only; no automated protection worker is running.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
+      await ctx.editMessageText("<b>AUTO-PROTECT SETTINGS</b>\nConfigure the preference with <code>/settings autoprotect on</code> or <code>/settings autoprotect off</code>.\n\n<i>This stores a preference only; no automated protection worker is running.</i>", { parse_mode: "HTML", reply_markup: guardianKeyboard });
       return;
     }
     const details: Record<string,string> = {
