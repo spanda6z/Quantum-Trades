@@ -1187,40 +1187,7 @@ if (bot) {
     const user = await ensureTelegramUser(ctx.from);
     await ctx.answerCallbackQuery({ text: "Generating your Solana wallet…" });
     try {
-      const pair = generateKeyPairSync("ed25519");
-      const privateDer = pair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer;
-      const publicDer = pair.publicKey.export({ format: "der", type: "spki" }) as Buffer;
-      const seed = privateDer.subarray(privateDer.length - 32);
-      const publicBytes = publicDer.subarray(publicDer.length - 32);
-      const secretKey = Buffer.concat([seed, publicBytes]);
-      const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-      const encodeBase58 = (bytes: Uint8Array): string => {
-        let value = BigInt("0x" + Buffer.from(bytes).toString("hex"));
-        let encoded = "";
-        while (value > 0n) {
-          const remainder = Number(value % 58n);
-          encoded = alphabet[remainder] + encoded;
-          value /= 58n;
-        }
-        for (const byte of bytes) {
-          if (byte !== 0) break;
-          encoded = "1" + encoded;
-        }
-        return encoded || "1";
-      };
-      const publicKey = encodeBase58(publicBytes);
-      const privateKey = encodeBase58(secretKey);
-      const existingCount = await prisma.wallet.count({ where: { userId: user.id } });
-      await prisma.wallet.create({
-        data: {
-          userId: user.id,
-          label: "Quantum Wallet",
-          publicKey,
-          kind: "GENERATED",
-          isDefault: existingCount === 0,
-          network: config.SOLANA_NETWORK
-        }
-      });
+      const { publicKey, privateKey } = await createGeneratedWallet(user.id, "Quantum Wallet");
       await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
       const keyMessage = await ctx.reply(
         "<b>NEW SOLANA WALLET CREATED</b>\n" +
