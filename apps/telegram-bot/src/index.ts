@@ -1235,6 +1235,11 @@ if (bot) {
 
   bot.callbackQuery(/^menu:(.+)$/, async (ctx) => {
     const key = ctx.match[1] ?? "";
+    if (key === "home") {
+      await ctx.answerCallbackQuery();
+      await ctx.editMessageText(dashboardText(ctx.from?.first_name ?? "Trader"), { parse_mode: "HTML", reply_markup: mainMenu });
+      return;
+    }
     const label = moduleLabels[key];
     if (!label) {
       await ctx.answerCallbackQuery({ text: "Unknown module." });
