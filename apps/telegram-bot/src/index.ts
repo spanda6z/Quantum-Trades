@@ -852,6 +852,30 @@ if (bot) {
         maximumDevHoldingsPercentage: 20,
         maximumDataAgeMs: 60_000
       });
+      if (ctx.from) {
+        const user = await ensureTelegramUser(ctx.from);
+        const previous = await prisma.guardianAlert.findUnique({
+          where: { userId_tokenMint: { userId: user.id, tokenMint: token.id } }
+        });
+        const reasons = assessment.reasons;
+        const changed = !previous || previous.riskLevel !== assessment.level ||
+          JSON.stringify(previous.reasons) !== JSON.stringify(reasons);
+        await prisma.guardianAlert.upsert({
+          where: { userId_tokenMint: { userId: user.id, tokenMint: token.id } },
+          create: {
+            userId: user.id, tokenMint: token.id,
+            tokenSymbol: token.symbol ?? null, tokenName: token.name ?? null,
+            riskLevel: assessment.level, reasons, scanCount: 1,
+            firstSeenAt: new Date(), lastObservedAt: new Date(), lastChangedAt: new Date()
+          },
+          update: {
+            tokenSymbol: token.symbol ?? null, tokenName: token.name ?? null,
+            riskLevel: assessment.level, reasons, scanCount: { increment: 1 },
+            lastObservedAt: new Date(),
+            ...(changed ? { lastChangedAt: new Date() } : {})
+          }
+        });
+      }
       const riskLabel = assessment.level === "LOW" ? "LOW" :
         assessment.level === "MEDIUM" ? "ELEVATED" :
         assessment.level === "HIGH" ? "HIGH" : "UNKNOWN";
@@ -1300,12 +1324,17 @@ if (bot) {
       if (!ctx.from) return;
       const user = await ensureTelegramUser(ctx.from);
       const settings = await prisma.userSetting.upsert({ where: { userId: user.id }, create: { userId: user.id }, update: {} });
-      const [walletCount, trackedCount, pendingOrders, activeDca, activeCopy] = await Promise.all([
+      const [walletCount, trackedCount, pendingOrders, activeDca, activeCopy, recentAlerts, alertCounts] = await Promise.all([
         prisma.wallet.count({ where: { userId: user.id } }),
         prisma.trackedWallet.count({ where: { userId: user.id, isActive: true } }),
         prisma.tradingOrder.count({ where: { userId: user.id, status: { in: ["PENDING", "TRIGGERED"] } } }),
         prisma.dcaStrategy.count({ where: { userId: user.id, status: "ACTIVE" } }),
-        prisma.copyStrategy.count({ where: { userId: user.id, status: "ACTIVE" } })
+        prisma.copyStrategy.count({ where: { userId: user.id, status: "ACTIVE" } }),
+        prisma.guardianAlert.findMany({
+          where: { userId: user.id, riskLevel: { in: ["MEDIUM", "HIGH", "UNKNOWN"] } },
+          orderBy: { lastObservedAt: "desc" }, take: 5
+        }),
+        prisma.guardianAlert.groupBy({ by: ["riskLevel"], where: { userId: user.id }, _count: { _all: true } })
       ]);
       const screen = [
         "<b>⚡ QUANTUM TRADES</b>", "━━━━━━━━━━━━━━━━━━", "🛡 <b>QUANTUM GUARDIAN</b>",
@@ -1313,12 +1342,20 @@ if (bot) {
         "SYSTEM STATUS: " + (settings.emergencyStop ? "🔴 EMERGENCY STOP ENGAGED" : "🟠 CONFIGURED · MONITORING WORKERS OFFLINE"), "",
         "🔍 <b>SECURITY MONITORING</b>", "Token Scanner: On-demand", "Liquidity Monitor: Not running",
         "Wallet Monitor: Not running", "Transaction Monitor: Not running", "",
-        "━━━━━━━━━━━━━━━━━━", "⚠️ <b>RISK OVERVIEW</b>", "High / Medium / Low alerts: No live alert feed",
+        "━━━━━━━━━━━━━━━━━━", "⚠️ <b>RISK OVERVIEW</b>",
+        "High: " + (alertCounts.find((item) => item.riskLevel === "HIGH")?._count._all ?? 0) +
+          " · Elevated: " + (alertCounts.find((item) => item.riskLevel === "MEDIUM")?._count._all ?? 0) +
+          " · Unknown: " + (alertCounts.find((item) => item.riskLevel === "UNKNOWN")?._count._all ?? 0),
         "Tracked wallets: " + trackedCount, "Linked wallets: " + walletCount, "Pending order definitions: " + pendingOrders, "",
         "🛡 <b>PROTECTION CONFIGURATION</b>", "Slippage preference: " + settings.defaultSlippageBps + " bps",
         "MEV preference: " + (settings.mevProtection ? "ON" : "OFF"), "Auto-Protect preference: " + (settings.autoProtect ? "ON" : "OFF"),
         "Active DCA / Copy strategies: " + activeDca + " / " + activeCopy, "", "━━━━━━━━━━━━━━━━━━",
-        "<b>RECENT ALERTS</b>", "No alert history is currently being collected.", "",
+        "<b>RECENT SCAN ALERTS</b>",
+        ...(recentAlerts.length ? recentAlerts.map((alert) =>
+          "• " + (alert.tokenSymbol ?? alert.tokenName ?? alert.tokenMint.slice(0, 8)) +
+          " — " + alert.riskLevel + " · scans " + alert.scanCount
+        ) : ["No elevated-risk scans recorded."]),
+        "",
         "<i>Risk checks are informational, not guarantees. Automated monitoring and transaction execution are not enabled.</i>", "",
         "Select a protection category."
       ].join("\n");
