@@ -46,10 +46,24 @@ export function assessTokenRisk(
   ];
   const missing = required.filter((key) => snapshot[key] === undefined);
   const reasons: string[] = [];
-
-  if (snapshot.observedAt && now.getTime() - snapshot.observedAt.getTime() > thresholds.maximumDataAgeMs) {
+  const invalid: string[] = [];
+  const percentageFields: Array<keyof TokenRiskSnapshot> = ["topHoldersPercentage", "devHoldingsPercentage"];
+  for (const key of ["liquidityUsd", "tokenAgeHours"] as const) {
+    const value = snapshot[key];
+    if (value !== undefined && !finiteNonNegative(value)) invalid.push(key);
+  }
+  for (const key of percentageFields) {
+    const value = snapshot[key];
+    if (value !== undefined && (!finiteNonNegative(value) || value > 100)) invalid.push(key);
+  }
+  if (snapshot.observedAt !== undefined &&
+      (!(snapshot.observedAt instanceof Date) || !Number.isFinite(snapshot.observedAt.getTime()) ||
+       snapshot.observedAt.getTime() > now.getTime())) {
+    invalid.push("observedAt");
+  } else if (snapshot.observedAt && now.getTime() - snapshot.observedAt.getTime() > thresholds.maximumDataAgeMs) {
     reasons.push("security_data_stale");
   }
+  if (invalid.length) reasons.push("invalid_security_data:" + invalid.join(","));
   if (snapshot.mintAuthorityRevoked === false) reasons.push("mint_authority_active");
   if (snapshot.freezeAuthorityRevoked === false) reasons.push("freeze_authority_active");
   if (snapshot.suspiciousActivity === true) reasons.push("suspicious_activity_detected");
@@ -66,7 +80,7 @@ export function assessTokenRisk(
     reasons.push("developer_holdings_above_maximum");
   }
 
-  const stale = reasons.includes("security_data_stale");
+  const stale = reasons.includes("security_data_stale") || invalid.length > 0;
   const critical = reasons.some((reason) =>
     ["mint_authority_active", "freeze_authority_active", "suspicious_activity_detected"].includes(reason)
   );
@@ -103,8 +117,13 @@ export function evaluateTradeProtection(input: TradeProtectionInput): Protection
   if (input.autoProtectEnabled) {
     if (input.riskLevel === "UNKNOWN") reasons.push("token_risk_unknown");
     if (input.riskLevel === "HIGH") reasons.push("token_high_risk");
-    if (input.quoteSlippageBps > input.maximumSlippageBps) reasons.push("slippage_limit_exceeded");
-    if (input.quotePriceImpactPercent > input.maximumPriceImpactPercent) reasons.push("price_impact_limit_exceeded");
+    if (!finiteNonNegative(input.maximumSlippageBps) || !finiteNonNegative(input.quoteSlippageBps)) {
+      reasons.push("slippage_data_invalid");
+    } else if (input.quoteSlippageBps > input.maximumSlippageBps) reasons.push("slippage_limit_exceeded");
+    if (!finiteNonNegative(input.maximumPriceImpactPercent) || !finiteNonNegative(input.quotePriceImpactPercent)) {
+      reasons.push("price_impact_data_invalid");
+    } else if (input.quotePriceImpactPercent > input.maximumPriceImpactPercent) reasons.push("price_impact_limit_exceeded");
+    if (!finiteNonNegative(input.minimumLiquidityUsd)) reasons.push("liquidity_threshold_invalid");
     if (!finiteNonNegative(input.observedLiquidityUsd)) reasons.push("liquidity_data_unavailable");
     else if (input.observedLiquidityUsd < input.minimumLiquidityUsd) reasons.push("liquidity_below_minimum");
   }
