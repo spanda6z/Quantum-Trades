@@ -77,3 +77,33 @@ test("Auto-Protect blocks quotes exceeding configured limits", () => {
   assert.ok(decision.reasons.includes("slippage_limit_exceeded"));
   assert.ok(decision.reasons.includes("price_impact_limit_exceeded"));
 });
+
+
+test("invalid numeric security data is UNKNOWN rather than LOW", () => {
+  const assessment = assessTokenRisk({ ...healthySnapshot(), liquidityUsd: Number.NaN }, thresholds);
+  assert.equal(assessment.level, "UNKNOWN");
+  assert.equal(assessment.dataComplete, false);
+  assert.ok(assessment.reasons.some((reason) => reason.includes("invalid_security_data")));
+});
+
+test("future-dated or invalid timestamps are UNKNOWN", () => {
+  const future = new Date(Date.now() + 60_000);
+  assert.equal(assessTokenRisk({ ...healthySnapshot(), observedAt: future }, thresholds).level, "UNKNOWN");
+  assert.equal(assessTokenRisk({ ...healthySnapshot(), observedAt: new Date("invalid") }, thresholds).level, "UNKNOWN");
+});
+
+test("percentage values outside 0–100 are invalid", () => {
+  const assessment = assessTokenRisk({ ...healthySnapshot(), topHoldersPercentage: 120 }, thresholds);
+  assert.equal(assessment.level, "UNKNOWN");
+});
+
+test("Auto-Protect blocks malformed quote values", () => {
+  const decision = evaluateTradeProtection({
+    emergencyStop: false, autoProtectEnabled: true, maximumSlippageBps: 100,
+    maximumPriceImpactPercent: 2, minimumLiquidityUsd: 25_000,
+    quoteSlippageBps: Number.NaN, quotePriceImpactPercent: 0.5,
+    observedLiquidityUsd: 100_000, riskLevel: "LOW"
+  });
+  assert.equal(decision.allowed, false);
+  assert.ok(decision.reasons.includes("slippage_data_invalid"));
+});
