@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessTokenRisk, evaluateTradeProtection, type GuardianThresholds } from "../packages/guardian/src/policy.js";
+import {
+  assessTokenRisk,
+  evaluateTradeProtection,
+  gateTradeBeforeSigning,
+  buildTradeProtectionInput,
+  type GuardianThresholds
+} from "../packages/guardian/src/policy.js";
 
 const thresholds: GuardianThresholds = {
   minimumLiquidityUsd: 25_000,
@@ -78,7 +84,6 @@ test("Auto-Protect blocks quotes exceeding configured limits", () => {
   assert.ok(decision.reasons.includes("price_impact_limit_exceeded"));
 });
 
-
 test("invalid numeric security data is UNKNOWN rather than LOW", () => {
   const assessment = assessTokenRisk({ ...healthySnapshot(), liquidityUsd: Number.NaN }, thresholds);
   assert.equal(assessment.level, "UNKNOWN");
@@ -107,7 +112,6 @@ test("Auto-Protect blocks malformed quote values", () => {
   assert.equal(decision.allowed, false);
   assert.ok(decision.reasons.includes("slippage_data_invalid"));
 });
-
 
 test("Auto-Protect blocks elevated medium-risk tokens", () => {
   const decision = evaluateTradeProtection({
@@ -146,4 +150,37 @@ test("invalid assessment clock fails closed as UNKNOWN", () => {
   assert.equal(assessment.level, "UNKNOWN");
   assert.equal(assessment.dataComplete, false);
   assert.ok(assessment.reasons.includes("invalid_assessment_time"));
+});
+
+test("gateTradeBeforeSigning and buildTradeProtectionInput fail closed on emergency stop", () => {
+  const input = buildTradeProtectionInput({
+    emergencyStop: true,
+    autoProtectEnabled: false,
+    maximumSlippageBps: 100,
+    maximumPriceImpactPercent: 2,
+    minimumLiquidityUsd: 25_000,
+    quoteSlippageBps: 50,
+    quotePriceImpactPercent: 0.5,
+    observedLiquidityUsd: 100_000,
+    riskLevel: "LOW"
+  });
+  const decision = gateTradeBeforeSigning(input);
+  assert.equal(decision.allowed, false);
+  assert.ok(decision.reasons.includes("emergency_stop_engaged"));
+});
+
+test("gateTradeBeforeSigning allows clean LOW risk trade when Auto-Protect is on", () => {
+  const input = buildTradeProtectionInput({
+    emergencyStop: false,
+    autoProtectEnabled: true,
+    maximumSlippageBps: 100,
+    maximumPriceImpactPercent: 2,
+    minimumLiquidityUsd: 25_000,
+    quoteSlippageBps: 50,
+    quotePriceImpactPercent: 0.5,
+    observedLiquidityUsd: 100_000,
+    riskLevel: "LOW"
+  });
+  const decision = gateTradeBeforeSigning(input);
+  assert.equal(decision.allowed, true);
 });
