@@ -119,3 +119,31 @@ test("Auto-Protect blocks elevated medium-risk tokens", () => {
   assert.equal(decision.allowed, false);
   assert.ok(decision.reasons.includes("token_elevated_risk"));
 });
+
+test("invalid Guardian thresholds fail closed as UNKNOWN", () => {
+  const invalidLiquidity = assessTokenRisk(healthySnapshot(), {
+    ...thresholds,
+    minimumLiquidityUsd: Number.NaN
+  });
+  assert.equal(invalidLiquidity.level, "UNKNOWN");
+  assert.ok(invalidLiquidity.reasons.includes("invalid_guardian_thresholds"));
+
+  const invalidPercentage = assessTokenRisk(healthySnapshot(), {
+    ...thresholds,
+    maximumTopHoldersPercentage: 101
+  });
+  assert.equal(invalidPercentage.level, "UNKNOWN");
+
+  const invalidFreshness = assessTokenRisk(healthySnapshot(), {
+    ...thresholds,
+    maximumDataAgeMs: 0
+  });
+  assert.equal(invalidFreshness.level, "UNKNOWN");
+});
+
+test("invalid assessment clock fails closed as UNKNOWN", () => {
+  const assessment = assessTokenRisk(healthySnapshot(), thresholds, new Date("invalid"));
+  assert.equal(assessment.level, "UNKNOWN");
+  assert.equal(assessment.dataComplete, false);
+  assert.ok(assessment.reasons.includes("invalid_assessment_time"));
+});
