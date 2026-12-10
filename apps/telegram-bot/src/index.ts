@@ -1191,6 +1191,8 @@ if (bot) {
   });
 
   bot.callbackQuery("onboard:backup_done", async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
     await ctx.answerCallbackQuery({ text: "Wallet setup complete." });
     await ctx.editMessageText("<b>Recovery key acknowledgement received.</b> Your key message will be deleted automatically.", { parse_mode: "HTML" });
     await ctx.reply(await renderDashboard(user.id, ctx.from?.first_name ?? "Trader"), {
