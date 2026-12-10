@@ -78,7 +78,8 @@ async function createGeneratedWallet(userId: string, label = "Quantum Wallet") {
   });
   return { publicKey, privateKey };
 }
-\nasync function renderDashboard(userId: string, displayName: string): Promise<string> {
+
+async function renderDashboard(userId: string, displayName: string): Promise<string> {
   const wallet = await prisma.wallet.findFirst({
     where: { userId, isDefault: true },
     orderBy: { createdAt: "asc" }
