@@ -20,7 +20,7 @@ export const languageKeyboard = new InlineKeyboard()
   .text("中文", "onboard:lang:zh");
 
 export const walletChoiceKeyboard = new InlineKeyboard()
-  .text("Create wallet", "onboard:create_wallet").text("Import wallet", "onboard:link_wallet").row()
+  .text("Create wallet", "onboard:create_wallet").text("Link wallet", "onboard:link_wallet").row()
   .text("Skip for now", "onboard:skip");
 
 export const backupDoneKeyboard = new InlineKeyboard()
@@ -63,16 +63,16 @@ export const introText = (language: string, displayName: string) => {
     description,
     "",
     `<b>${prompt}</b>`
-  ].join("\\n");
+  ].join("\n");
 };
 
 export const walletChoiceText = (language: string) => {
   const copy: Record<string, string> = {
-    en: "<b>WALLET SETUP</b>\\nCreate a Solana wallet, import an existing wallet, or continue in watch-only mode.",
-    fr: "<b>CONFIGURATION DU PORTEFEUILLE</b>\\nCréez un portefeuille Solana, importez un portefeuille existant ou continuez en mode lecture seule.",
-    es: "<b>CONFIGURACIÓN DE WALLET</b>\\nCrea una wallet Solana, importa una wallet existente o continúa en modo de solo lectura.",
-    pt: "<b>CONFIGURAÇÃO DA CARTEIRA</b>\\nCrie uma carteira Solana, importe uma carteira existente ou continue em modo somente leitura.",
-    zh: "<b>钱包设置</b>\\n创建 Solana 钱包、导入现有钱包，或以只读模式继续。"
+    en: "<b>WALLET SETUP</b>\nCreate a Solana wallet, link an existing public address in watch-only mode, or continue without a wallet.",
+    fr: "<b>CONFIGURATION DU PORTEFEUILLE</b>\nCréez un portefeuille Solana, associez une adresse publique en lecture seule ou continuez sans portefeuille.",
+    es: "<b>CONFIGURACIÓN DE WALLET</b>\nCrea una wallet Solana, vincula una dirección pública en modo de solo lectura o continúa sin wallet.",
+    pt: "<b>CONFIGURAÇÃO DA CARTEIRA</b>\nCrie uma carteira Solana, vincule um endereço público em modo somente leitura ou continue sem carteira.",
+    zh: "<b>钱包设置</b>\n创建 Solana 钱包、以只读方式关联现有公钥，或暂时不添加钱包。"
   };
   return copy[language] ?? copy.en!;
 };
@@ -89,7 +89,7 @@ export const dashboardText = (displayName: string) =>
     "Trading mode: Manual approval",
     "",
     "Choose a workspace below."
-  ].join("\\n");
+  ].join("\n");
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
