@@ -1315,7 +1315,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
         const lines = recent.map((item, index) => {
           const date = item.blockTime ? new Date(item.blockTime * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "Time unavailable";
           const status = item.err ? "Failed" : item.confirmationStatus ?? "Unknown";
-          return (index + 1) + ". <a href="https://explorer.solana.com/tx/" + item.signature + "?cluster=" + config.SOLANA_NETWORK + "">" + item.signature.slice(0, 8) + "…" + item.signature.slice(-8) + "</a> · " + escapeHtml(status) + "\\n" + date;
+          return `${index + 1}. <a href="https://explorer.solana.com/tx/${item.signature}?cluster=${encodeURIComponent(config.SOLANA_NETWORK)}">${item.signature.slice(0, 8)}…${item.signature.slice(-8)}</a> · ${escapeHtml(status)}\n${date}`;
         });
         const message = lines.length ? "<b>RECENT TRANSACTIONS</b>\\n" + lines.join("\\n\\n") : "<b>RECENT TRANSACTIONS</b>\\nNo recent transactions found for this wallet.";
         await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu, link_preview_options: { is_disabled: true } });
