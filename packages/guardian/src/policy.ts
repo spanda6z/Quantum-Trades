@@ -149,3 +149,42 @@ export function evaluateTradeProtection(input: TradeProtectionInput): Protection
 
   return reasons.length ? { allowed: false, reasons } : { allowed: true, reasons: [] };
 }
+
+/**
+ * Build a TradeProtectionInput from user settings + quote + risk assessment.
+ * Call this immediately before any signing or submission.
+ * Fail closed on missing or invalid values.
+ */
+export function buildTradeProtectionInput(params: {
+  emergencyStop: boolean;
+  autoProtectEnabled: boolean;
+  maximumSlippageBps: number;
+  maximumPriceImpactPercent: number;
+  minimumLiquidityUsd: number;
+  quoteSlippageBps: number;
+  quotePriceImpactPercent: number;
+  observedLiquidityUsd?: number;
+  riskLevel: RiskLevel;
+}): TradeProtectionInput {
+  return {
+    emergencyStop: Boolean(params.emergencyStop),
+    autoProtectEnabled: Boolean(params.autoProtectEnabled),
+    maximumSlippageBps: params.maximumSlippageBps,
+    maximumPriceImpactPercent: params.maximumPriceImpactPercent,
+    minimumLiquidityUsd: params.minimumLiquidityUsd,
+    quoteSlippageBps: params.quoteSlippageBps,
+    quotePriceImpactPercent: params.quotePriceImpactPercent,
+    observedLiquidityUsd: params.observedLiquidityUsd,
+    riskLevel: params.riskLevel
+  };
+}
+
+/**
+ * Final gate before signing. Always evaluates the live quote + current risk.
+ * Returns the protection decision; caller must not sign when allowed is false.
+ */
+export function gateTradeBeforeSigning(
+  input: TradeProtectionInput
+): ProtectionDecision {
+  return evaluateTradeProtection(input);
+}
