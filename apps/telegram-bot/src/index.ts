@@ -847,17 +847,17 @@ if (bot) {
         ? `24h buy/sell volume: <code>${money(stats.buyVolume)} / ${money(stats.sellVolume)}</code>`
         : "24h buy/sell volume: n/a";
       await ctx.reply(
-        `<b>${escapeHtml(token.name ?? "Unknown token")} (${escapeHtml(token.symbol ?? "N/A")})</b>\\n` +
-        "TOKEN OVERVIEW\\n" +
-        "────────────────────\\n" +
-        `Price       <code>${money(token.usdPrice)}</code>\\n` +
-        `Market cap  <code>${money(token.mcap)}</code>\\n` +
-        `Liquidity   <code>${money(token.liquidity)}</code>\\n` +
-        `Holders     <code>${token.holderCount?.toLocaleString("en-US") ?? "n/a"}</code>\\n` +
-        `24h change  <code>${percent(change)}</code>\\n` +
-        `${flow}\\n\\n<b>SECURITY INDICATORS</b>\\n${riskLines.join("\\n")}\\n\\n` +
-        `Mint address\\n<code>${token.id}</code>` +
-        "\\n\\n<i>Market and provider data may be incomplete or delayed. These indicators are not an audit or a safety guarantee. Read-only scan; no trade has been placed.</i>",
+        `<b>${escapeHtml(token.name ?? "Unknown token")} (${escapeHtml(token.symbol ?? "N/A")})</b>\n` +
+        "TOKEN OVERVIEW\n" +
+        "────────────────────\n" +
+        `Price       <code>${money(token.usdPrice)}</code>\n` +
+        `Market cap  <code>${money(token.mcap)}</code>\n` +
+        `Liquidity   <code>${money(token.liquidity)}</code>\n` +
+        `Holders     <code>${token.holderCount?.toLocaleString("en-US") ?? "n/a"}</code>\n` +
+        `24h change  <code>${percent(change)}</code>\n` +
+        `${flow}\n\n<b>SECURITY INDICATORS</b>\n${riskLines.join("\n")}\n\n` +
+        `Mint address\n<code>${token.id}</code>` +
+        "\n\n<i>Market and provider data may be incomplete or delayed. These indicators are not an audit or a safety guarantee. Read-only scan; no trade has been placed.</i>",
         { parse_mode: "HTML", reply_markup: mainMenu }
       );
     } catch (error) {
