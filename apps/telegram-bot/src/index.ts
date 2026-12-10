@@ -1317,7 +1317,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
           const status = item.err ? "Failed" : item.confirmationStatus ?? "Unknown";
           return `${index + 1}. <a href="https://explorer.solana.com/tx/${item.signature}?cluster=${encodeURIComponent(config.SOLANA_NETWORK)}">${item.signature.slice(0, 8)}…${item.signature.slice(-8)}</a> · ${escapeHtml(status)}\n${date}`;
         });
-        const message = lines.length ? "<b>RECENT TRANSACTIONS</b>\n" + lines.join("\\n\\n") : "<b>RECENT TRANSACTIONS</b>\nNo recent transactions found for this wallet.";
+        const message = lines.length ? "<b>RECENT TRANSACTIONS</b>\n" + lines.join("\n\n") : "<b>RECENT TRANSACTIONS</b>\nNo recent transactions found for this wallet.";
         await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu });
       } catch {
         await ctx.editMessageText("Transaction history is temporarily unavailable from the Solana RPC.", { reply_markup: walletMenu });
