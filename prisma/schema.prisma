@@ -242,6 +242,7 @@ model GuardianAlert {
   firstSeenAt    DateTime          @default(now())
   lastObservedAt DateTime          @default(now())
   lastChangedAt  DateTime          @default(now())
+  lastNotifiedAt DateTime?
   user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([userId, tokenMint])
   @@index([userId, riskLevel, lastObservedAt])
