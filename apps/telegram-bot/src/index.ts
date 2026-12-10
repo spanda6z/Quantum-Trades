@@ -1371,23 +1371,23 @@ if (bot) {
       return;
     }
     if (key === "dca") {
-      await ctx.reply("<b>DCA ENGINE</b>\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\n\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>DCA ENGINE</b>\nCreate a saved strategy with <code>/dca create TOKEN_MINT TOTAL_SOL INTERVAL_MIN PER_BUY_SOL [MAX_BUYS]</code>.\nView and manage drafts with <code>/dca list</code> and <code>/dca help</code>.\n\nScheduling and execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "copy") {
-      await ctx.reply("<b>COPY TRADING</b>\nTrack a source wallet with <code>/track add WALLET_ADDRESS</code>.\nCreate and manage a draft with <code>/copy help</code>.\n\nCopy execution is disabled; no trades are mirrored.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>COPY TRADING</b>\nTrack a source wallet with <code>/track add WALLET_ADDRESS</code>.\nCreate and manage a draft with <code>/copy help</code>.\n\nCopy execution is disabled; no trades are mirrored.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "signals") {
-      await ctx.reply("<b>SIGNAL WALLETS</b>\nAdd, list, and remove tracked wallets with <code>/track help</code>.\n\nMonitoring is read-only. No automatic copying is enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>SIGNAL WALLETS</b>\nAdd, list, and remove tracked wallets with <code>/track help</code>.\n\nMonitoring is read-only. No automatic copying is enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "orders") {
-      await ctx.reply("<b>ACTIVE ORDERS</b>\nCreate, list, and cancel saved limit-order definitions with <code>/order help</code>.\n\nPrice monitoring and transaction execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>ACTIVE ORDERS</b>\nCreate, list, and cancel saved limit-order definitions with <code>/order help</code>.\n\nPrice monitoring and transaction execution are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "settings") {
-      await ctx.reply("<b>SETTINGS</b>\nView and update trading preferences with <code>/settings</code>.\n\nThese preferences do not enable execution.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>SETTINGS</b>\nView and update trading preferences with <code>/settings</code>.\n\nThese preferences do not enable execution.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "guardian") {
@@ -1420,30 +1420,30 @@ if (bot) {
       return;
     }
     if (key === "referrals") {
-      await ctx.reply("Use <code>/referrals</code> to get your invite link and view attributed accounts. Commission payouts are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("Use <code>/referrals</code> to get your invite link and view attributed accounts. Commission payouts are not enabled.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "analytics") {
-      await ctx.reply("Use <code>/analytics</code> for your wallet, strategy, order, and swap-ledger activity summary. P&amp;L and ROI are not available until execution and cost-basis accounting are implemented.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("Use <code>/analytics</code> for your wallet, strategy, order, and swap-ledger activity summary. P&amp;L and ROI are not available until execution and cost-basis accounting are implemented.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "help") {
-      await ctx.reply("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code> · <code>/wallet default WALLET_ID</code> · <code>/wallet remove WALLET_ID</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code> · <code>/wallet default WALLET_ID</code> · <code>/wallet remove WALLET_ID</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
-      await ctx.reply("<b>POSITIONS</b>\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\n\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>POSITIONS</b>\nView live SOL and SPL token balances across linked wallets with <code>/positions</code>.\n\nThis is a balance view only; market valuation and P&amp;L are not yet included.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "scanner") {
-      await ctx.reply("<b>TOKEN SCANNER</b>\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\n\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>TOKEN SCANNER</b>\nScan a Solana token using <code>/scan TOKEN_MINT</code>.\n\nThe scanner displays available market data and provider risk indicators. They are not a safety guarantee. Scanning is read-only.", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "trade") {
-      await ctx.reply("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>TRADE TERMINAL — QUOTE ONLY</b>\nUse <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>.\n\n<i>Quotes are indicative. No transaction is built or submitted.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
-    await ctx.reply(
+    await ctx.editMessageText(
       `<b>QUANTUM TRADES</b>\n━━━━━━━━━━━━━━━━━━\n<b>${label.toUpperCase()}</b>\n\nThis module is being initialized. Live trading and automated signing are disabled.`,
       { parse_mode: "HTML", reply_markup: mainMenu }
     );
