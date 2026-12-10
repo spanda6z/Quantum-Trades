@@ -17,6 +17,7 @@ export interface RecordScanResult {
   riskChanged: boolean;
   reasonsChanged: boolean;
   isNew: boolean;
+  lastNotifiedAt: Date | null;
 }
 
 /**
@@ -74,8 +75,21 @@ export async function recordGuardianScan(
     scanCount: alert.scanCount,
     riskChanged,
     reasonsChanged,
-    isNew
+    isNew,
+    lastNotifiedAt: (alert as { lastNotifiedAt?: Date | null }).lastNotifiedAt ?? null
   };
+}
+
+/** Record that a notification was sent for this alert (updates lastNotifiedAt). */
+export async function markGuardianAlertNotified(
+  prisma: PrismaClient,
+  alertId: string,
+  at: Date = new Date()
+): Promise<void> {
+  await prisma.guardianAlert.update({
+    where: { id: alertId },
+    data: { lastNotifiedAt: at }
+  });
 }
 
 export interface NotificationDecisionInput {
