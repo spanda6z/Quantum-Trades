@@ -34,6 +34,24 @@ export function assessTokenRisk(
   thresholds: GuardianThresholds,
   now = new Date()
 ): RiskAssessment {
+  const validThresholds =
+    finiteNonNegative(thresholds.minimumLiquidityUsd) &&
+    finiteNonNegative(thresholds.minimumTokenAgeHours) &&
+    finiteNonNegative(thresholds.maximumTopHoldersPercentage) &&
+    thresholds.maximumTopHoldersPercentage <= 100 &&
+    finiteNonNegative(thresholds.maximumDevHoldingsPercentage) &&
+    thresholds.maximumDevHoldingsPercentage <= 100 &&
+    finiteNonNegative(thresholds.maximumDataAgeMs) &&
+    thresholds.maximumDataAgeMs > 0;
+  if (!validThresholds || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    return {
+      level: "UNKNOWN",
+      reasons: [!validThresholds ? "invalid_guardian_thresholds" : "invalid_assessment_time"],
+      checkedAt: now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date(0),
+      dataComplete: false
+    };
+  }
+
   const required: Array<keyof TokenRiskSnapshot> = [
     "mintAuthorityRevoked",
     "freezeAuthorityRevoked",
