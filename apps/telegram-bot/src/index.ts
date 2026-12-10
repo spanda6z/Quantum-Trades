@@ -133,7 +133,8 @@ async function createGeneratedWallet(userId: string, label = "Quantum Wallet") {
   lines.push("", "Welcome, " + escapeHtml(displayName) + ".", "", "Select a module below.");
   return lines.join("\n");
 }
-\nconst health = Fastify({ logger: false });
+
+const health = Fastify({ logger: false });
 let databaseReady = false;
 
 health.get("/health", async () => ({ status: "ok", service: "quantum-trades-bot" }));
