@@ -1280,7 +1280,18 @@ if (bot) {
     const wallet = await prisma.wallet.findFirst({ where: { userId: user.id, isDefault: true } }) ??
       await prisma.wallet.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
     if (action === "generate") {
-      await ctx.editMessageText("<b>GENERATE NEW WALLET</b>\nUse <code>/wallet generate [LABEL]</code> to create a wallet. The recovery key is shown once, is not stored, and the message is deleted after five minutes on a best-effort basis.", { parse_mode: "HTML", reply_markup: walletMenu });
+      try {
+        const created = await createGeneratedWallet(user.id);
+        await ctx.editMessageText("<b>NEW WALLET CREATED</b>\\nAddress: <code>" + created.publicKey + "</code>\\nThe one-time recovery key has been sent in a separate protected message.", { parse_mode: "HTML", reply_markup: walletMenu });
+        const keyMessage = await ctx.reply(
+          "<b>RECOVERY KEY — SHOWN ONCE</b>\\n<code>" + created.privateKey + "</code>\\n\\nSave this key offline. Anyone with it can control the wallet. It is not stored by Quantum Trades. This Telegram message is not a secure backup and may be visible in notifications or linked devices. Do not share it.",
+          { parse_mode: "HTML", protect_content: true }
+        );
+        const chatId = ctx.chat?.id;
+        if (chatId !== undefined) setTimeout(() => { void ctx.api.deleteMessage(chatId, keyMessage.message_id).catch(() => undefined); }, 5 * 60 * 1000);
+      } catch {
+        await ctx.editMessageText("Wallet creation failed. No recovery key was saved. Please try again.", { reply_markup: walletMenu });
+      }
     } else if (action === "import") {
       await ctx.editMessageText("<b>IMPORT WALLET</b>\nPrivate-key import is not enabled. Link a public address in watch-only mode with <code>/wallet add ADDRESS [LABEL]</code>. Never send a seed phrase or private key to the bot.", { parse_mode: "HTML", reply_markup: walletMenu });
     } else if (action === "switch") {
