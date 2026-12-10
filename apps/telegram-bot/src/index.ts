@@ -7,7 +7,7 @@ import { JupiterClient } from "../../../packages/jupiter/src/client.js";
 import { SolanaRpcClient } from "../../../packages/solana/src/rpc.js";
 import { JupiterTokenScanner } from "../../../packages/jupiter/src/token-scanner.js";
 import { parseSolAmount, validateDcaInput } from "../../../packages/dca/src/strategy.js";
-import { backupDoneKeyboard, dashboardText, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletMenu, walletChoiceText } from "./menu.js";
+import { backupDoneKeyboard, escapeHtml, guardianKeyboard, introText, languageKeyboard, mainMenu, moduleLabels, walletChoiceKeyboard, walletMenu, walletChoiceText } from "./menu.js";
 
 const solana = new SolanaRpcClient({ endpoint: config.SOLANA_RPC_URL });
 const jupiter = new JupiterClient({ baseUrl: config.JUPITER_BASE_URL, ...(config.JUPITER_API_KEY ? { apiKey: config.JUPITER_API_KEY } : {}) });
@@ -45,7 +45,63 @@ async function ensureTelegramUser(from: { id: number; username?: string; languag
   });
 }
 
-const health = Fastify({ logger: false });
+
+async function renderDashboard(userId: string, displayName: string): Promise<string> {
+  const wallet = await prisma.wallet.findFirst({
+    where: { userId, isDefault: true },
+    orderBy: { createdAt: "asc" }
+  }) ?? await prisma.wallet.findFirst({ where: { userId }, orderBy: { createdAt: "asc" } });
+
+  const lines = [
+    "<b>⚡ QUANTUM TRADES</b>",
+    "━━━━━━━━━━━━━━━━━━",
+    "👛 <b>WALLET MANAGEMENT</b>",
+    wallet ? "Wallet: <b>" + escapeHtml(wallet.label) + "</b>" : "Wallet: <b>Not connected</b>",
+    wallet ? "Address: <code>" + wallet.publicKey.slice(0, 6) + "..." + wallet.publicKey.slice(-4) + "</code>" : "Address: —",
+    ""
+  ];
+
+  if (wallet) {
+    try {
+      const [lamports, tokenBalances] = await Promise.all([
+        solana.getBalance(wallet.publicKey),
+        solana.getTokenBalances(wallet.publicKey)
+      ]);
+      const holdings = tokenBalances.filter((token) => BigInt(token.amount) > 0n).length;
+      lines.push(
+        "◎ SOL BALANCE: <b>" + formatUnits(lamports.toString(), 9) + " SOL</b>",
+        "💵 USD VALUE: Not available",
+        "🪙 TOKEN HOLDINGS: " + holdings,
+        "📊 OPEN POSITIONS: Not calculated",
+        "",
+        "━━━━━━━━━━━━━━━━━━",
+        "🔐 <b>WALLET SECURITY</b>",
+        "Status: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Generated key shown once; not stored"),
+        "Network: " + escapeHtml(wallet.network),
+        "Wallet Type: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Non-custodial key export"),
+        "Signing: Disabled"
+      );
+    } catch {
+      lines.push("◎ SOL BALANCE: Temporarily unavailable", "💵 USD VALUE: Not available", "🪙 TOKEN HOLDINGS: Not available", "", "🔐 Wallet data could not be refreshed from Solana RPC.");
+    }
+  } else {
+    lines.push(
+      "◎ SOL BALANCE: —",
+      "💵 USD VALUE: —",
+      "🪙 TOKEN HOLDINGS: —",
+      "📊 OPEN POSITIONS: —",
+      "",
+      "━━━━━━━━━━━━━━━━━━",
+      "🔐 <b>WALLET SECURITY</b>",
+      "Status: No wallet connected",
+      "Network: Solana Mainnet",
+      "Wallet Type: —"
+    );
+  }
+  lines.push("", "Welcome, " + escapeHtml(displayName) + ".", "", "Select a module below.");
+  return lines.join("\\n");
+}
+\nconst health = Fastify({ logger: false });
 let databaseReady = false;
 
 health.get("/health", async () => ({ status: "ok", service: "quantum-trades-bot" }));
@@ -94,7 +150,7 @@ if (bot) {
       });
       return;
     }
-    await ctx.reply(dashboardText(ctx.from.first_name ?? "Trader"), {
+    await ctx.reply(await renderDashboard(user.id, ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
@@ -1137,7 +1193,7 @@ if (bot) {
   bot.callbackQuery("onboard:backup_done", async (ctx) => {
     await ctx.answerCallbackQuery({ text: "Wallet setup complete." });
     await ctx.editMessageText("<b>Recovery key acknowledgement received.</b> Your key message will be deleted automatically.", { parse_mode: "HTML" });
-    await ctx.reply(dashboardText(ctx.from?.first_name ?? "Trader"), {
+    await ctx.reply(await renderDashboard(user.id, ctx.from?.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
@@ -1159,7 +1215,7 @@ if (bot) {
     const user = await ensureTelegramUser(ctx.from);
     await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
     await ctx.answerCallbackQuery();
-    await ctx.editMessageText(dashboardText(ctx.from.first_name ?? "Trader"), {
+    await ctx.editMessageText(await renderDashboard(user.id, ctx.from.first_name ?? "Trader"), {
       parse_mode: "HTML",
       reply_markup: mainMenu
     });
@@ -1237,7 +1293,7 @@ if (bot) {
     const key = ctx.match[1] ?? "";
     if (key === "home") {
       await ctx.answerCallbackQuery();
-      await ctx.editMessageText(dashboardText(ctx.from?.first_name ?? "Trader"), { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText(await renderDashboard(user.id, ctx.from?.first_name ?? "Trader"), { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     const label = moduleLabels[key];
