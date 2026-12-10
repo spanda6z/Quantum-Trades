@@ -90,7 +90,8 @@ export async function runGuardianMonitorCycle(
       tokenSymbol: true,
       tokenName: true,
       riskLevel: true,
-      lastObservedAt: true
+      lastObservedAt: true,
+      lastNotifiedAt: true
     }
   });
 
@@ -119,8 +120,7 @@ export async function runGuardianMonitorCycle(
         reasonsChanged: recorded.reasonsChanged,
         currentRiskLevel: recorded.currentRiskLevel,
         previousRiskLevel: recorded.previousRiskLevel,
-        // lastNotifiedAt is not yet persisted on the model; future schema extension
-        lastNotifiedAt: null,
+        lastNotifiedAt: (alert as { lastNotifiedAt?: Date | null }).lastNotifiedAt ?? recorded.lastNotifiedAt,
         cooldownMs: config.notificationCooldownMs
       });
 
@@ -131,6 +131,11 @@ export async function runGuardianMonitorCycle(
             previousLevel: recorded.previousRiskLevel,
             currentLevel: recorded.currentRiskLevel,
             reasons: assessment.reasons
+          });
+          // Persist notification timestamp so cooldowns survive restarts
+          await prisma.guardianAlert.update({
+            where: { id: recorded.alertId },
+            data: { lastNotifiedAt: new Date() }
           });
           result.notificationsQueued += 1;
         } catch {
