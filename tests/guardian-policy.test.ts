@@ -26,7 +26,8 @@ test("complete healthy token data is classified LOW", () => {
 });
 
 test("missing security data is UNKNOWN, never LOW", () => {
-  const assessment = assessTokenRisk({ ...healthySnapshot(), freezeAuthorityRevoked: undefined }, thresholds);
+  const { freezeAuthorityRevoked: _missing, ...incompleteSnapshot } = healthySnapshot();
+  const assessment = assessTokenRisk(incompleteSnapshot, thresholds);
   assert.equal(assessment.level, "UNKNOWN");
   assert.equal(assessment.dataComplete, false);
 });
