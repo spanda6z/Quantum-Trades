@@ -1327,7 +1327,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
       const tokens = await solana.getTokenBalances(wallet.publicKey);
       const positiveTokens = tokens.filter((t) => BigInt(t.amount) > 0n);
       let message = "";
-      if (action === "balances") message = "<b>WALLET BALANCES</b>\nSOL: <code>" + (Number(lamports) / 1e9).toFixed(6) + "</code>\nSPL token mints: <code>" + positiveTokens.length + "</code>\nUse <code>/positions</code> for token details.";
+      if (action === "balances") {\n        const tokenLines = positiveTokens.slice(0, 5).map((token) => "<code>" + token.mint.slice(0, 6) + "…" + token.mint.slice(-4) + "</code> · " + formatUnits(token.amount, token.decimals));\n        message = "<b>WALLET BALANCES</b>\nSOL: <code>" + formatUnits(lamports.toString(), 9) + "</code>\nSPL token mints: <code>" + positiveTokens.length + "</code>" + (tokenLines.length ? "\n" + tokenLines.join("\n") : "\nNo SPL token balances.") + (positiveTokens.length > 5 ? "\nShowing first 5 mints." : "");\n      }
       if (action === "receive" || action === "copy") message = "<b>RECEIVE / WALLET ADDRESS</b>\n<code>" + wallet.publicKey + "</code>\nSend only assets on Solana to this address.";
       if (action === "security") message = "<b>WALLET SECURITY</b>\nType: " + (wallet.kind === "EXTERNAL" ? "Watch-only" : "Generated; recovery key not stored") + "\nNetwork: " + wallet.network + "\nSigning: Disabled.";
       await ctx.editMessageText(message, { parse_mode: "HTML", reply_markup: walletMenu });
