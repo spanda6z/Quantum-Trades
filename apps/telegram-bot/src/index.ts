@@ -308,7 +308,7 @@ if (bot) {
         return;
       }
       await prisma.wallet.update({ where: { id: wallet.id }, data: { label } });
-      await ctx.reply("<b>WALLET RENAMED</b>\\n" + escapeHtml(label), { parse_mode: "HTML" });
+      await ctx.reply("<b>WALLET RENAMED</b>\n" + escapeHtml(label), { parse_mode: "HTML" });
       return;
     }
 
