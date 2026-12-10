@@ -1290,6 +1290,8 @@ if (bot) {
   });
 
   bot.callbackQuery(/^menu:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const user = await ensureTelegramUser(ctx.from);
     const key = ctx.match[1] ?? "";
     if (key === "home") {
       await ctx.answerCallbackQuery();
