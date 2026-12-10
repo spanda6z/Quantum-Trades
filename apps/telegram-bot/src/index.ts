@@ -295,6 +295,23 @@ if (bot) {
       return;
     }
 
+    if (action === "rename") {
+      const walletId = parts[1];
+      const label = parts.slice(2).join(" ").trim().slice(0, 32);
+      if (!walletId || !label) {
+        await ctx.reply("Usage: <code>/wallet rename WALLET_ID NEW_LABEL</code>. Find IDs with <code>/wallets</code>.", { parse_mode: "HTML" });
+        return;
+      }
+      const wallet = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } });
+      if (!wallet) {
+        await ctx.reply("Wallet not found in your account.");
+        return;
+      }
+      await prisma.wallet.update({ where: { id: wallet.id }, data: { label } });
+      await ctx.reply("<b>WALLET RENAMED</b>\\n" + escapeHtml(label), { parse_mode: "HTML" });
+      return;
+    }
+
     if (action === "remove") {
       const walletId = parts[1];
       if (!walletId) {
@@ -1305,7 +1322,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
       const actions: Record<string,string> = {
         send: "SOL transfers are not enabled; no transaction can be submitted.",
         transactions: "On-chain transaction history is not integrated. Recorded swaps can be reviewed with /analytics.",
-        rename: "Wallet rename is not implemented yet.",
+        rename: "Rename with <code>/wallet rename WALLET_ID NEW_LABEL</code>. Find the ID with <code>/wallets</code>.",
         remove: "Use /wallets to find the wallet ID, then /wallet remove WALLET_ID. Assets are not moved."
       };
       await ctx.editMessageText("<b>WALLET MANAGEMENT</b>\n" + (actions[action] ?? "This action is unavailable."), { parse_mode: "HTML", reply_markup: walletMenu });
@@ -1422,7 +1439,7 @@ bot.callbackQuery(/^wallet:(.+)$/, async (ctx) => {
       return;
     }
     if (key === "help") {
-      await ctx.editMessageText("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code> · <code>/wallet default WALLET_ID</code> · <code>/wallet remove WALLET_ID</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
+      await ctx.editMessageText("<b>QUANTUM TRADES — HELP</b>\nWallets: <code>/wallet add ADDRESS [LABEL]</code> · <code>/wallets</code> · <code>/wallet default WALLET_ID</code> · <code>/wallet rename WALLET_ID LABEL</code> · <code>/wallet remove WALLET_ID</code>\nQuotes: <code>/quote INPUT_MINT OUTPUT_MINT AMOUNT [SLIPPAGE_BPS]</code>\nScanner: <code>/scan TOKEN_MINT</code>\nPositions: <code>/positions</code>\nDCA: <code>/dca help</code>\nSignal wallets: <code>/track help</code>\nCopy trading: <code>/copy help</code>\nOrders: <code>/order help</code>\nSettings: <code>/settings</code>\nGuardian: <code>/guardian status</code>\nAnalytics: <code>/analytics</code>\n\n<i>Never send seed phrases or private keys to support. Current trading workflows are read-only or saved drafts; automated execution is disabled.</i>", { parse_mode: "HTML", reply_markup: mainMenu });
       return;
     }
     if (key === "positions") {
