@@ -42,6 +42,13 @@ enum StrategyStatus {
   CANCELLED
 }
 
+enum GuardianRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  UNKNOWN
+}
+
 enum OrderStatus {
   PENDING
   TRIGGERED
@@ -68,6 +75,7 @@ model User {
   dcaStrategies    DcaStrategy[]
   copyStrategies   CopyStrategy[]
   trackedWallets   TrackedWallet[]
+  guardianAlerts   GuardianAlert[]
   orders           TradingOrder[]
   referralEntries  ReferralLedger[]    @relation("ReferralOwner")
   referredBy       ReferralLedger?     @relation("ReferredUser")
@@ -220,4 +228,21 @@ model ReferralLedger {
   owner             User     @relation("ReferralOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   referredUser      User     @relation("ReferredUser", fields: [referredUserId], references: [id], onDelete: Restrict)
   @@index([ownerUserId, createdAt])
+}
+
+model GuardianAlert {
+  id             String            @id @default(cuid())
+  userId         String
+  tokenMint      String
+  tokenSymbol    String?
+  tokenName      String?
+  riskLevel      GuardianRiskLevel
+  reasons        String[]          @default([])
+  scanCount      Int               @default(1)
+  firstSeenAt    DateTime          @default(now())
+  lastObservedAt DateTime          @default(now())
+  lastChangedAt  DateTime          @default(now())
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, tokenMint])
+  @@index([userId, riskLevel, lastObservedAt])
 }
